@@ -11,6 +11,8 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
+from costes_ayudantes import inicializar_imputaciones
+
 logger = logging.getLogger(__name__)
 
 class RegistroDia(BaseModel):
@@ -25,15 +27,31 @@ class RegistroDia(BaseModel):
     poblacion: str = Field(default="", max_length=160)
     observaciones: str = Field(default="", max_length=2000)
     num_presupuesto: str | None = Field(default=None, max_length=160)
+    ayudantes: list[int] = Field(default_factory=list, max_length=20)
+    importe_ayudante: float = Field(default=50, gt=0, le=10000)
+    destino_ayudantes: Literal["presupuesto", "propio"] | None = None
+    destino_ayudantes_id: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def validar(self):
+        if any(ayudante_id <= 0 for ayudante_id in self.ayudantes):
+            raise ValueError("Selecciona ayudantes válidos.")
+        if len(set(self.ayudantes)) != len(self.ayudantes):
+            raise ValueError("No repitas un ayudante en el mismo día.")
+        self.ayudantes.sort()
         if self.tipo == "alucarpin":
             if self.origen is not None or self.origen_id is not None or self.num_presupuesto:
                 raise ValueError("Alucarpin es una actividad interna, no una obra ni un presupuesto.")
             self.cliente = "Alucarpin"
             if not self.obra.strip():
                 raise ValueError("Indica la actividad realizada.")
+        if self.destino_ayudantes is None:
+            if self.destino_ayudantes_id is not None:
+                raise ValueError("Selecciona el destino del coste de los ayudantes.")
+        elif self.tipo != "alucarpin" or not self.ayudantes:
+            raise ValueError("El destino adicional solo se usa con ayudantes en una actividad interna.")
+        elif self.destino_ayudantes_id is None:
+            raise ValueError("Selecciona un presupuesto o reparación existente.")
         if (self.origen is None) != (self.origen_id is None):
             raise ValueError("Selecciona un trabajo existente completo o crea uno nuevo.")
         if self.origen is None and (not self.cliente.strip() or not self.obra.strip()):
@@ -57,11 +75,19 @@ def crear_diario(conexion, administrador):
             logger.error("No se pudo completar la operación del diario de trabajo.")
             raise HTTPException(503, "El diario no está disponible. No se ha guardado una parte del registro; reintenta la misma solicitud.") from error
 
-    def publico(fila):
-        return {campo: fila[campo] for campo in (
+    def publico(fila, db):
+        resultado = {campo: fila[campo] for campo in (
             "solicitud_id", "origen", "origen_id", "fecha", "tipo", "cliente",
             "obra", "ubicacion", "poblacion", "observaciones", "creado_en"
         )}
+        resultado["ayudantes"] = [
+            dict(ayudante) for ayudante in db.execute(
+                "SELECT ayudante_id, nombre, importe FROM diario_trabajo_ayudantes "
+                "WHERE solicitud_id = ? ORDER BY nombre, ayudante_id",
+                (fila["solicitud_id"],),
+            ).fetchall()
+        ]
+        return resultado
 
     def iniciar():
         with conexion() as db:
@@ -74,6 +100,14 @@ def crear_diario(conexion, administrador):
                 "creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                 "UNIQUE (origen, origen_id, fecha))"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS diario_trabajo_ayudantes ("
+                "solicitud_id TEXT NOT NULL REFERENCES diario_trabajo(solicitud_id) ON DELETE CASCADE, "
+                "ayudante_id BIGINT NOT NULL, fichaje_id BIGINT NOT NULL UNIQUE, "
+                "nombre TEXT NOT NULL, importe DOUBLE PRECISION NOT NULL CHECK (importe > 0), "
+                "PRIMARY KEY (solicitud_id, ayudante_id))"
+            )
+            inicializar_imputaciones(db)
 
     router = APIRouter(dependencies=[Depends(administrador)], on_startup=[iniciar])
 
@@ -104,11 +138,24 @@ def crear_diario(conexion, administrador):
                 (f["origen"], f["origen_id"], str(f["fecha"])): dict(f)
                 for f in db.execute("SELECT * FROM diario_trabajo").fetchall()
             }
+            ayudantes_por_solicitud = {}
+            for ayudante in db.execute(
+                "SELECT solicitud_id, ayudante_id, nombre, importe "
+                "FROM diario_trabajo_ayudantes ORDER BY nombre, ayudante_id"
+            ).fetchall():
+                ayudantes_por_solicitud.setdefault(ayudante["solicitud_id"], []).append({
+                    "id": ayudante["ayudante_id"],
+                    "nombre": ayudante["nombre"],
+                    "importe": ayudante["importe"],
+                })
         for dia in dias:
             dia["fecha"] = str(dia["fecha"])
             detalle = detalles.get((dia["origen"], dia["origen_id"], dia["fecha"]))
             for campo in ("cliente", "obra", "ubicacion", "poblacion", "observaciones", "creado_en"):
                 dia[campo] = detalle[campo] if detalle and dia["tipo"] != "alucarpin" else dia.get(campo)
+            dia["ayudantes"] = ayudantes_por_solicitud.get(
+                detalle["solicitud_id"], []
+            ) if detalle else []
         return sorted(dias, key=lambda d: (d["fecha"], d["origen"], d["origen_id"]), reverse=True)
 
     @router.post("/registro-dia", status_code=201)
@@ -128,7 +175,23 @@ def crear_diario(conexion, administrador):
             if anterior:
                 if anterior["contenido_hash"] != contenido or anterior["usuario_id"] != usuario["id"]:
                     raise HTTPException(409, "La solicitud ya se utilizó para otro registro.")
-                return publico(anterior)
+                return publico(anterior, db)
+            destino_ayudantes = None
+            if datos.destino_ayudantes == "presupuesto":
+                destino_ayudantes = db.execute(
+                    "SELECT id, cliente, num_presupuesto FROM presupuestos WHERE id = ?",
+                    (datos.destino_ayudantes_id,),
+                ).fetchone()
+                if not destino_ayudantes:
+                    raise HTTPException(404, "El presupuesto elegido ya no existe.")
+            elif datos.destino_ayudantes == "propio":
+                destino_ayudantes = db.execute(
+                    "SELECT id, cliente, obra, ubicacion, poblacion "
+                    "FROM trabajos_propios WHERE id = ? AND tipo = 'reparacion'",
+                    (datos.destino_ayudantes_id,),
+                ).fetchone()
+                if not destino_ayudantes:
+                    raise HTTPException(404, "La reparación elegida ya no existe.")
             tipo = datos.tipo
             origen = datos.origen or {"faena": "faena", "presupuesto": "presupuesto", "reparacion": "propio", "alucarpin": "propio"}[tipo]
             ident = datos.origen_id
@@ -205,6 +268,141 @@ def crear_diario(conexion, administrador):
                 (solicitud, contenido, usuario["id"], origen, ident, datos.fecha.isoformat(),
                  tipo, cliente, obra, ubicacion, poblacion, datos.observaciones.strip()),
             )
-            return publico(db.execute("SELECT * FROM diario_trabajo WHERE solicitud_id = ?", (solicitud,)).fetchone())
+            tipo_destino_ayudante = {
+                "faena": "faena",
+                "presupuesto": "presupuesto",
+                "propio": "reparacion" if tipo == "reparacion" else "pendiente",
+            }[origen]
+            numero_presupuesto = None
+            if origen == "presupuesto":
+                presupuesto = db.execute(
+                    "SELECT num_presupuesto FROM presupuestos WHERE id = ?", (ident,)
+                ).fetchone()
+                numero_presupuesto = presupuesto["num_presupuesto"] if presupuesto else None
+            destino_imputacion = (
+                "faena" if origen == "faena" else
+                "presupuesto" if origen == "presupuesto" else
+                "propio" if tipo == "reparacion" else "alucarpin"
+            )
+            ayudante_tipo_destino = tipo_destino_ayudante
+            ayudante_cliente, ayudante_obra = cliente, obra
+            ayudante_ubicacion, ayudante_poblacion = ubicacion, poblacion
+            ayudante_numero_presupuesto = numero_presupuesto
+            ayudante_faena_id = ident if origen == "faena" else None
+            ayudante_presupuesto_id = ident if origen == "presupuesto" else None
+            ayudante_trabajo_id = (
+                ident if origen == "propio" and tipo == "reparacion" else None
+            )
+            id_imputacion = ident if destino_imputacion in ("faena", "presupuesto", "propio") else None
+            if datos.destino_ayudantes == "presupuesto":
+                numero = destino_ayudantes["num_presupuesto"]
+                ayudante_tipo_destino = "presupuesto"
+                ayudante_cliente = destino_ayudantes["cliente"]
+                ayudante_obra = f"Presupuesto {numero}" if numero else f"Presupuesto #{destino_ayudantes['id']}"
+                ayudante_ubicacion = ayudante_poblacion = ""
+                ayudante_numero_presupuesto = numero
+                ayudante_faena_id = ayudante_trabajo_id = None
+                ayudante_presupuesto_id = destino_ayudantes["id"]
+                destino_imputacion = "presupuesto"
+                id_imputacion = destino_ayudantes["id"]
+            elif datos.destino_ayudantes == "propio":
+                ayudante_tipo_destino = "reparacion"
+                ayudante_cliente = destino_ayudantes["cliente"]
+                ayudante_obra = destino_ayudantes["obra"] or "Sin nombre de obra"
+                ayudante_ubicacion = destino_ayudantes["ubicacion"] or ""
+                ayudante_poblacion = destino_ayudantes["poblacion"] or ""
+                ayudante_numero_presupuesto = None
+                ayudante_faena_id = ayudante_presupuesto_id = None
+                ayudante_trabajo_id = destino_ayudantes["id"]
+                destino_imputacion = "propio"
+                id_imputacion = destino_ayudantes["id"]
+            for ayudante_id in sorted(datos.ayudantes):
+                if hasattr(db, "db"):
+                    db.execute(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                        (f"diario-ayudante:{ayudante_id}:{datos.fecha.isoformat()}",),
+                    )
+                ayudante = db.execute(
+                    "SELECT id, nombre FROM ayudantes WHERE id = ? AND activo = 1",
+                    (ayudante_id,),
+                ).fetchone()
+                if not ayudante:
+                    raise HTTPException(404, "Uno de los ayudantes seleccionados ya no está disponible.")
+                existente = db.execute(
+                    "SELECT id FROM fichajes_ayudantes WHERE ayudante_id = ? AND fecha = ? LIMIT 1",
+                    (ayudante_id, datos.fecha.isoformat()),
+                ).fetchone()
+                if existente:
+                    raise HTTPException(
+                        409,
+                        f"{ayudante['nombre']} ya tiene un día registrado en esa fecha. "
+                        "Actualiza el registro existente para evitar duplicar el gasto.",
+                    )
+                columnas = (
+                    "ayudante_id, fecha, tipo_destino, cliente, obra, ubicacion, poblacion, "
+                    "num_presupuesto, faena_id_vinculada, presupuesto_id, trabajo_propio_id, "
+                    "estado_revision, confirmado_ayudante, sincronizado"
+                )
+                valores = (
+                    ayudante_id, datos.fecha.isoformat(), ayudante_tipo_destino,
+                    ayudante_cliente, ayudante_obra, ayudante_ubicacion,
+                    ayudante_poblacion, ayudante_numero_presupuesto,
+                    ayudante_faena_id, ayudante_presupuesto_id, ayudante_trabajo_id,
+                    "Validado", 1, 1,
+                )
+                insertado = db.execute(
+                    f"INSERT INTO fichajes_ayudantes ({columnas}) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    + (" RETURNING id" if hasattr(db, "db") else ""),
+                    valores,
+                )
+                if hasattr(db, "db"):
+                    fichaje_id = insertado.fetchone()["id"]
+                else:
+                    fichaje_id = db.execute(
+                        "SELECT last_insert_rowid() AS id"
+                    ).fetchone()["id"]
+                db.execute(
+                    "INSERT INTO pagos_jornadas "
+                    "(fichaje_id, importe, importe_pagado, forma_pago, estado_pago) "
+                    "VALUES (?, ?, 0, 'Efectivo', 'No pagado')",
+                    (fichaje_id, datos.importe_ayudante),
+                )
+                db.execute(
+                    "INSERT INTO diario_trabajo_ayudantes "
+                    "(solicitud_id, ayudante_id, fichaje_id, nombre, importe) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (solicitud, ayudante_id, fichaje_id, ayudante["nombre"], datos.importe_ayudante),
+                )
+                valores_imputacion = (
+                    id_imputacion if destino_imputacion == "faena" else None,
+                    id_imputacion if destino_imputacion == "presupuesto" else None,
+                    id_imputacion if destino_imputacion == "propio" else None,
+                )
+                imputacion = db.execute(
+                    "SELECT destino, faena_id, presupuesto_id, trabajo_id "
+                    "FROM imputaciones_ayudantes WHERE ayudante_id = ? AND fecha = ?",
+                    (ayudante_id, datos.fecha.isoformat()),
+                ).fetchone()
+                if imputacion:
+                    anterior = (imputacion["destino"], imputacion["faena_id"],
+                                imputacion["presupuesto_id"], imputacion["trabajo_id"])
+                    nueva = (destino_imputacion, *valores_imputacion)
+                    if anterior != nueva:
+                        raise HTTPException(
+                            409,
+                            f"{ayudante['nombre']} ya tiene un destino de gasto distinto para esa fecha.",
+                        )
+                else:
+                    db.execute(
+                        "INSERT INTO imputaciones_ayudantes "
+                        "(ayudante_id, fecha, destino, faena_id, presupuesto_id, trabajo_id) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        (ayudante_id, datos.fecha.isoformat(), destino_imputacion, *valores_imputacion),
+                    )
+            return publico(
+                db.execute("SELECT * FROM diario_trabajo WHERE solicitud_id = ?", (solicitud,)).fetchone(),
+                db,
+            )
 
     return router

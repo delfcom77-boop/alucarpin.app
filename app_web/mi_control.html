@@ -91,15 +91,27 @@
     <div id="control-personal">
     <section>
       <h2>Registrar trabajo y mi día</h2>
-      <p>Elige una obra existente o crea una nueva. Guardar trabajo registra también tu día en el listado y el calendario de abajo, sin crear pagos ni cobros. Para volver a la misma obra otro día, selecciónala: no la crees de nuevo.</p>
+      <p>Elige una obra existente o crea una nueva. Guardar registra tu día y, si corresponde, los días y gastos de tus ayudantes vinculados al mismo trabajo. El coste de los ayudantes queda pendiente, nunca se marca como pagado automáticamente.</p>
       <form id="formulario">
         <div class="fila"><label>Tipo <select id="tipo"><option value="faena">Faena a terceros</option><option value="presupuesto">Presupuesto</option><option value="reparacion">Reparación</option><option value="alucarpin">Alucarpin · trabajo interno</option></select></label><label>Día trabajado <input id="fecha-inicio" type="date" required></label></div>
         <label>Trabajo <select id="trabajo-destino" disabled><option value="">Cargando trabajos…</option></select></label>
-        <p id="aviso-alucarpin" hidden>Actividad interna no facturable: cuenta como día trabajado, sin generar cobros pendientes. El gasto de ayudantes se imputa por separado en «Gasto de ayudantes del día». Puedes registrar varias actividades en el mismo día; el calendario lo cuenta una sola vez.</p>
+        <p id="aviso-alucarpin" hidden>Actividad interna no facturable: cuenta como día trabajado, sin generar cobros pendientes. Puedes registrar varias actividades en el mismo día; el calendario lo cuenta una sola vez.</p>
         <label>Cliente <input id="cliente" required></label>
         <div class="fila"><label>Obra o reparación <input id="obra" required></label><label>Dirección / ubicación <input id="ubicacion"></label></div>
         <div class="fila"><label>Población <input id="poblacion"></label><label id="numero-presupuesto-campo" hidden>Número del presupuesto nuevo (opcional) <input id="numero-presupuesto"></label></div>
         <label>Qué he hecho este día / observaciones <input id="observaciones" maxlength="2000"></label>
+        <fieldset>
+          <legend>Ayudantes que han trabajado hoy (opcional)</legend>
+          <p>Selecciona los ayudantes que estuvieron en esta jornada. Se registra un gasto por ayudante, con 50 € por defecto, sin registrar el pago. En una actividad interna puedes imputarlo a un presupuesto o reparación existente.</p>
+          <div id="ayudantes-disponibles" aria-live="polite">Cargando ayudantes…</div>
+          <div class="fila"><label>Coste por ayudante (€) <input id="importe-ayudante" type="number" min="0.01" max="10000" step="0.01" value="50"></label></div>
+          <label id="destino-coste-ayudantes-campo" hidden>Imputar coste de ayudantes a
+            <select id="destino-coste-ayudantes"><option value="">Alucarpin · gasto general del día</option></select>
+          </label>
+          <p id="aviso-destino-coste-ayudantes" hidden>Si todavía estás midiendo o preparando un presupuesto que no existe, deja el gasto general de Alucarpin.</p>
+          <div class="fila"><label>Nuevo ayudante <input id="nuevo-ayudante-nombre" maxlength="120" autocomplete="off"></label><button id="anadir-ayudante" type="button" disabled>Añadir a la lista</button></div>
+          <p id="mensaje-ayudantes" class="mensaje" role="status" aria-live="polite"></p>
+        </fieldset>
         <button type="submit">Guardar trabajo</button><div id="mensaje" class="mensaje"></div>
       </form>
     </section>
@@ -256,10 +268,81 @@
     const formulario = document.querySelector('#formulario');
     const tipo = document.querySelector('#tipo');
     const destinoTrabajo = document.querySelector('#trabajo-destino');
+    const destinoCosteAyudantes = document.querySelector('#destino-coste-ayudantes');
+    const campoDestinoCosteAyudantes = document.querySelector('#destino-coste-ayudantes-campo');
+    const avisoDestinoCosteAyudantes = document.querySelector('#aviso-destino-coste-ayudantes');
+    const listadoAyudantes = document.querySelector('#ayudantes-disponibles');
+    const mensajeAyudantes = document.querySelector('#mensaje-ayudantes');
+    const nombreNuevoAyudante = document.querySelector('#nuevo-ayudante-nombre');
+    const botonAnadirAyudante = document.querySelector('#anadir-ayudante');
     let trabajosDisponibles = [];
     let trabajosCargados = false;
     let solicitudPendiente = null;
     const mensaje = document.querySelector('#mensaje');
+    function dibujarAyudantes(ayudantes) {
+      listadoAyudantes.replaceChildren();
+      if (!ayudantes.length) {
+        listadoAyudantes.textContent = 'Todavía no hay ayudantes registrados.';
+        return;
+      }
+      for (const ayudante of ayudantes) {
+        const etiqueta = document.createElement('label');
+        const casilla = document.createElement('input');
+        casilla.type = 'checkbox';
+        casilla.name = 'ayudantes';
+        casilla.value = ayudante.id;
+        etiqueta.append(casilla, document.createTextNode(` ${ayudante.nombre}`));
+        listadoAyudantes.append(etiqueta);
+      }
+    }
+    async function cargarAyudantes() {
+      try {
+        const respuesta = await apiFetch('/ayudantes', {cache: 'no-store'});
+        const ayudantes = await respuesta.json();
+        if (!respuesta.ok) throw new Error(typeof ayudantes.detail === 'string' ? ayudantes.detail : 'No se pudo cargar la lista de ayudantes.');
+        dibujarAyudantes(ayudantes.filter(a => a.activo));
+      } catch (error) {
+        listadoAyudantes.textContent = `No se pudo cargar la lista de ayudantes: ${error.message}`;
+        mensajeAyudantes.textContent = 'Revisa la conexión antes de guardar si necesitas registrar ayudantes.';
+        mensajeAyudantes.className = 'mensaje error';
+      } finally {
+        botonAnadirAyudante.disabled = false;
+      }
+    }
+    botonAnadirAyudante.addEventListener('click', async () => {
+      const nombre = nombreNuevoAyudante.value.trim();
+      if (!nombre) {
+        mensajeAyudantes.textContent = 'Escribe el nombre del ayudante.';
+        mensajeAyudantes.className = 'mensaje error';
+        nombreNuevoAyudante.focus();
+        return;
+      }
+      botonAnadirAyudante.disabled = true;
+      try {
+        const respuesta = await apiFetch('/ayudantes?solo_control=true', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({nombre}),
+        });
+        const resultado = await respuesta.json();
+        if (!respuesta.ok) throw new Error(typeof resultado.detail === 'string' ? resultado.detail : 'No se pudo añadir el ayudante.');
+        const casilla = document.createElement('input');
+        casilla.type = 'checkbox';
+        casilla.name = 'ayudantes';
+        casilla.value = resultado.id;
+        casilla.checked = true;
+        const etiqueta = document.createElement('label');
+        etiqueta.append(casilla, document.createTextNode(` ${resultado.nombre}`));
+        if (!listadoAyudantes.querySelector('input[name="ayudantes"]')) listadoAyudantes.replaceChildren();
+        listadoAyudantes.append(etiqueta);
+        nombreNuevoAyudante.value = '';
+        mensajeAyudantes.textContent = 'Ayudante añadido solo para el control de jornadas y gastos; no se ha creado una cuenta de acceso.';
+        mensajeAyudantes.className = 'mensaje exito';
+      } catch (error) {
+        mensajeAyudantes.textContent = error.message;
+        mensajeAyudantes.className = 'mensaje error';
+      } finally {
+        botonAnadirAyudante.disabled = false;
+      }
+    });
     AlucarpinCatalogo.sugerencias({
       cliente: document.querySelector('#cliente'),
       obra: document.querySelector('#obra'),
@@ -326,6 +409,7 @@
         destinoTrabajo.disabled = !trabajosCargados;
         destinoTrabajo.required = true;
         actualizarTrabajo();
+        actualizarDestinoCosteAyudantes();
         return;
       }
       destinoTrabajo.required = false;
@@ -339,6 +423,28 @@
       if ([...destinoTrabajo.options].some(o => o.value === anterior)) destinoTrabajo.value = anterior;
       destinoTrabajo.disabled = !trabajosCargados;
       actualizarTrabajo();
+      actualizarDestinoCosteAyudantes();
+    }
+    function actualizarDestinoCosteAyudantes() {
+      const anterior = destinoCosteAyudantes.value;
+      const opciones = [new Option('Alucarpin · gasto general del día', '')];
+      trabajosDisponibles
+        .filter(t => t.origen === 'presupuesto' || (t.origen === 'propio' && t.tipo === 'reparacion'))
+        .forEach(t => {
+          const referencia = t.origen === 'presupuesto' ? 'presupuesto' : 'propio';
+          const titulo = t.origen === 'presupuesto'
+            ? `Presupuesto ${t.num_presupuesto || `#${t.origen_id}`}`
+            : `Reparación · ${t.obra || 'Sin obra'}`;
+          opciones.push(new Option(`${titulo} · ${t.cliente}`, `${referencia}:${t.origen_id}`));
+        });
+      destinoCosteAyudantes.replaceChildren(...opciones);
+      if ([...destinoCosteAyudantes.options].some(o => o.value === anterior)) {
+        destinoCosteAyudantes.value = anterior;
+      }
+      const interno = tipo.value === 'alucarpin';
+      campoDestinoCosteAyudantes.hidden = !interno;
+      avisoDestinoCosteAyudantes.hidden = !interno;
+      destinoCosteAyudantes.disabled = !trabajosCargados || !interno;
     }
     function actualizarTrabajo() {
       const seleccionado = trabajosDisponibles.find(t => `${t.origen}:${t.origen_id}` === destinoTrabajo.value);
@@ -727,6 +833,10 @@
       if (guardar.disabled) return;
       if (!trabajosCargados) { mensaje.textContent = 'No se han podido cargar los trabajos. Recarga antes de guardar para evitar duplicados.'; mensaje.className = 'mensaje error'; return; }
       const seleccionado = trabajosDisponibles.find(t => `${t.origen}:${t.origen_id}` === destinoTrabajo.value);
+      const ayudantesSeleccionados = [...formulario.querySelectorAll('input[name="ayudantes"]:checked')].map(casilla => Number(casilla.value));
+      const destinoCosteSeleccionado = tipo.value === 'alucarpin' && ayudantesSeleccionados.length
+        ? destinoCosteAyudantes.value.split(':')
+        : [];
       const datos = {
         fecha: document.querySelector('#fecha-inicio').value, tipo: tipo.value,
         origen: seleccionado?.origen || null, origen_id: seleccionado?.origen_id || null,
@@ -734,6 +844,10 @@
         ubicacion: document.querySelector('#ubicacion').value, poblacion: document.querySelector('#poblacion').value,
         observaciones: document.querySelector('#observaciones').value,
         num_presupuesto: seleccionado || tipo.value === 'alucarpin' ? null : document.querySelector('#numero-presupuesto').value || null,
+        ayudantes: ayudantesSeleccionados,
+        importe_ayudante: Number(document.querySelector('#importe-ayudante').value || 50),
+        destino_ayudantes: destinoCosteSeleccionado[0] || null,
+        destino_ayudantes_id: destinoCosteSeleccionado[1] ? Number(destinoCosteSeleccionado[1]) : null,
       };
       const contenido = JSON.stringify(datos);
       if (!solicitudPendiente || solicitudPendiente.contenido !== contenido) {
@@ -760,8 +874,18 @@
         if (datos.tipo === 'alucarpin') document.querySelector('#obra').value = datos.obra;
         await AlucarpinDiario.actualizar();
         AlucarpinDiario.mostrarFecha(datos.fecha);
+        window.dispatchEvent(new CustomEvent('alucarpin:registro-dia-guardado', {detail: {fecha: datos.fecha}}));
         document.querySelector('#mis-dias').scrollIntoView({behavior: 'smooth', block: 'start'});
-        mensaje.textContent = datos.tipo === 'alucarpin' ? 'Actividad de Alucarpin guardada en tu día y calendario, sin cobros ni pendientes.' : 'Trabajo y día guardados. Ya aparecen en tu listado y calendario. Para otro día, puedes mantener este trabajo seleccionado.';
+        const destinoAyudantesGuardado = datos.destino_ayudantes
+          ? trabajosDisponibles.find(t => t.origen === datos.destino_ayudantes && Number(t.origen_id) === datos.destino_ayudantes_id)
+          : null;
+        const textoDestinoAyudantes = destinoAyudantesGuardado
+          ? `${destinoAyudantesGuardado.cliente} · ${destinoAyudantesGuardado.obra || destinoAyudantesGuardado.num_presupuesto || 'Trabajo existente'}`
+          : datos.tipo === 'alucarpin' ? 'gasto general de Alucarpin' : 'este mismo trabajo';
+        const textoAyudantes = datos.ayudantes.length
+          ? ` Se han registrado ${datos.ayudantes.length} ayudante(s); el coste queda imputado a ${textoDestinoAyudantes} y pendiente de pago.`
+          : '';
+        mensaje.textContent = (datos.tipo === 'alucarpin' ? 'Actividad de Alucarpin guardada en tu día y calendario, sin generar cobros propios.' : 'Trabajo y día guardados. Ya aparecen en tu listado y calendario. Para otro día, puedes mantener este trabajo seleccionado.') + textoAyudantes;
         mensaje.className = 'mensaje exito';
       } catch (error) {
         mensaje.textContent = guardado ? `Día guardado, pero no se pudo actualizar la pantalla: ${error.message}. Recarga; no lo crees de nuevo.` : `${error.message} No cambies el formulario si quieres reintentar el mismo registro.`;
@@ -771,6 +895,7 @@
     document.querySelector('#fecha-inicio').value = fechaLocalHoy();
     document.querySelector('#fecha-inicio').max = fechaLocalHoy();
     cargarTrabajos().catch(error => { mensaje.textContent = error.message; mensaje.className = 'mensaje error'; });
+    cargarAyudantes();
   </script>
   <script src="/app/costes_dia.js"></script>
   <script src="/app/panel_comun.js"></script>

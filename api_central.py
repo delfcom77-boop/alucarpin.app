@@ -2434,12 +2434,35 @@ def listar_ayudantes(usuario=Depends(usuario_actual)):
 
 
 @app.post("/ayudantes", status_code=201)
-def crear_ayudante(datos: AyudanteCreate, usuario=Depends(administrador)):
-    from autenticacion import hash_password, usuario_normalizado
+def crear_ayudante(
+    datos: AyudanteCreate,
+    solo_control: bool = Query(default=False),
+    usuario=Depends(administrador),
+):
+    from autenticacion import usuario_normalizado
 
     nombre = datos.nombre.strip()
     if not nombre:
         raise HTTPException(status_code=400, detail="El nombre es obligatorio")
+    if solo_control:
+        nombre_existente = "SELECT id FROM ayudantes WHERE lower(trim(nombre)) = lower(trim(?)) LIMIT 1"
+        with conexion() as db:
+            if db.execute(nombre_existente, (nombre,)).fetchone():
+                raise HTTPException(status_code=409, detail="Ya existe un ayudante con ese nombre")
+            if DATABASE_URL:
+                siguiente_id = db.execute(
+                    "SELECT COALESCE(MAX(id), 0) + 1 AS siguiente_id FROM ayudantes"
+                ).fetchone()
+                ayudante_id = siguiente_id["siguiente_id"]
+                db.execute("INSERT INTO ayudantes (id, nombre) VALUES (?, ?)", (ayudante_id, nombre))
+            else:
+                db.execute("INSERT INTO ayudantes (nombre) VALUES (?)", (nombre,))
+                ayudante_id = db.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+            db.commit()
+        return {"id": ayudante_id, "nombre": nombre, "solo_control": True}
+
+    from autenticacion import hash_password
+
     nombre_usuario = usuario_normalizado(nombre)
     salt, digest = hash_password("Cambiar123!")
     with conexion() as db:
