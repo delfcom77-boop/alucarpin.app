@@ -192,6 +192,23 @@ class DiarioTrabajoTests(unittest.TestCase):
         dia = next(d for d in self.client.get("/mis-dias").json() if d["origen_id"] == primero["origen_id"])
         self.assertEqual([a["nombre"] for a in dia["ayudantes"]], ["Ana", "Luis"])
 
+    def test_importe_distinto_por_ayudante(self):
+        registro = self.guardar(self.datos(
+            "faena", ayudantes=[1, 2], importe_ayudante=50, importes_ayudantes={"2": 70},
+        ))
+        self.assertEqual({a["ayudante_id"]: a["importe"] for a in registro["ayudantes"]}, {1: 50, 2: 70})
+        with self.conexion() as db:
+            importes = [f["importe"] for f in db.execute(
+                "SELECT p.importe FROM pagos_jornadas p JOIN fichajes_ayudantes f ON f.id = p.fichaje_id "
+                "ORDER BY f.ayudante_id"
+            ).fetchall()]
+        self.assertEqual(importes, [50, 70])
+        for importes_invalidos in ({"3": 60}, {"1": 0}):
+            respuesta = self.client.post("/registro-dia", json=self.datos(
+                "faena", ayudantes=[1], importes_ayudantes=importes_invalidos,
+            ))
+            self.assertEqual(respuesta.status_code, 422)
+
     def test_alucarpin_imputa_ayudante_a_presupuesto_existente(self):
         with self.conexion() as db:
             db.execute(
