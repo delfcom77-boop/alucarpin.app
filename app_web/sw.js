@@ -1,4 +1,4 @@
-const CACHE = 'alucarpin-app-v35-dias-por-lineas';
+const CACHE = 'alucarpin-app-v37-destino-coste-ayudantes';
 const ARCHIVOS = [
   '/app/login.html',
   '/app/administrador.html',

@@ -51,6 +51,19 @@ class DiarioTrabajoTests(unittest.TestCase):
                   fecha TEXT, UNIQUE(presupuesto_id,fecha), UNIQUE(trabajo_id,fecha));
                 CREATE TABLE pagos_faenas (id INTEGER PRIMARY KEY);
                 CREATE TABLE pagos_ingresos (id INTEGER PRIMARY KEY);
+                CREATE TABLE ayudantes (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 1);
+                INSERT INTO ayudantes (id, nombre) VALUES (1, 'Ana'), (2, 'Luis');
+                CREATE TABLE fichajes_ayudantes (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, ayudante_id INTEGER NOT NULL, fecha TEXT NOT NULL,
+                  tipo_destino TEXT NOT NULL, cliente TEXT NOT NULL, obra TEXT NOT NULL,
+                  ubicacion TEXT NOT NULL, poblacion TEXT NOT NULL, num_presupuesto TEXT,
+                  faena_id_vinculada INTEGER, presupuesto_id INTEGER, trabajo_propio_id INTEGER,
+                  estado_revision TEXT NOT NULL, confirmado_ayudante INTEGER NOT NULL, sincronizado INTEGER NOT NULL
+                );
+                CREATE TABLE pagos_jornadas (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, fichaje_id INTEGER NOT NULL UNIQUE,
+                  importe REAL NOT NULL, importe_pagado REAL NOT NULL, forma_pago TEXT NOT NULL, estado_pago TEXT NOT NULL
+                );
             """)
         self.usuario = {"id": 1, "rol": "administrador"}
 
@@ -150,6 +163,149 @@ class DiarioTrabajoTests(unittest.TestCase):
         self.assertEqual(len(self.client.get("/mis-dias").json()), 1)
         self.assertEqual(self.client.post("/registro-dia", json={**datos, "obra": "Otra"}).status_code, 409)
 
+    def test_registra_ayudantes_en_el_mismo_trabajo_y_deja_el_pago_pendiente(self):
+        datos = self.datos("presupuesto", ayudantes=[1, 2], importe_ayudante=65)
+        primero = self.guardar(datos)
+        self.assertEqual([a["nombre"] for a in primero["ayudantes"]], ["Ana", "Luis"])
+        self.assertTrue(all(a["importe"] == 65 for a in primero["ayudantes"]))
+        self.assertEqual(self.guardar(datos), primero)
+        with self.conexion() as db:
+            fichajes = db.execute(
+                "SELECT ayudante_id, presupuesto_id, tipo_destino, confirmado_ayudante "
+                "FROM fichajes_ayudantes ORDER BY ayudante_id"
+            ).fetchall()
+            pagos = db.execute(
+                "SELECT importe, importe_pagado, estado_pago FROM pagos_jornadas ORDER BY fichaje_id"
+            ).fetchall()
+            relaciones = db.execute("SELECT COUNT(*) FROM diario_trabajo_ayudantes").fetchone()[0]
+            imputaciones = db.execute(
+                "SELECT destino, presupuesto_id FROM imputaciones_ayudantes ORDER BY ayudante_id"
+            ).fetchall()
+        self.assertEqual([f["ayudante_id"] for f in fichajes], [1, 2])
+        self.assertTrue(all(f["presupuesto_id"] == primero["origen_id"] for f in fichajes))
+        self.assertTrue(all(f["tipo_destino"] == "presupuesto" and f["confirmado_ayudante"] == 1 for f in fichajes))
+        self.assertEqual([(p["importe"], p["importe_pagado"], p["estado_pago"]) for p in pagos],
+                         [(65, 0, "No pagado"), (65, 0, "No pagado")])
+        self.assertEqual(relaciones, 2)
+        self.assertEqual([(i["destino"], i["presupuesto_id"]) for i in imputaciones],
+                         [("presupuesto", primero["origen_id"]), ("presupuesto", primero["origen_id"])])
+        dia = next(d for d in self.client.get("/mis-dias").json() if d["origen_id"] == primero["origen_id"])
+        self.assertEqual([a["nombre"] for a in dia["ayudantes"]], ["Ana", "Luis"])
+
+    def test_alucarpin_imputa_ayudante_a_presupuesto_existente(self):
+        with self.conexion() as db:
+            db.execute(
+                "INSERT INTO presupuestos(id,cliente,num_presupuesto) VALUES(20,'Cliente presupuesto','P-20')"
+            )
+        registro = self.guardar(self.datos(
+            "alucarpin", cliente="", obra="Tomar medidas", ayudantes=[1],
+            destino_ayudantes="presupuesto", destino_ayudantes_id=20,
+        ))
+        self.assertEqual(registro["tipo"], "alucarpin")
+        with self.conexion() as db:
+            fichaje = db.execute(
+                "SELECT tipo_destino,cliente,obra,num_presupuesto,presupuesto_id,trabajo_propio_id "
+                "FROM fichajes_ayudantes"
+            ).fetchone()
+            pago = db.execute(
+                "SELECT importe,importe_pagado,estado_pago FROM pagos_jornadas"
+            ).fetchone()
+            imputacion = db.execute(
+                "SELECT destino,presupuesto_id,trabajo_id FROM imputaciones_ayudantes"
+            ).fetchone()
+        self.assertEqual(
+            tuple(fichaje),
+            ("presupuesto", "Cliente presupuesto", "Presupuesto P-20", "P-20", 20, None),
+        )
+        self.assertEqual(tuple(pago), (50, 0, "No pagado"))
+        self.assertEqual(tuple(imputacion), ("presupuesto", 20, None))
+
+    def test_alucarpin_imputa_ayudante_a_reparacion_existente(self):
+        with self.conexion() as db:
+            db.execute(
+                "INSERT INTO trabajos_propios(id,tipo,fecha_inicio,cliente,obra,ubicacion,poblacion,observaciones) "
+                "VALUES(20,'reparacion','2026-09-01','Cliente reparación','Cambiar ventana','Calle 2','Jaca','')"
+            )
+        registro = self.guardar(self.datos(
+            "alucarpin", cliente="", obra="Preparar presupuesto", ayudantes=[2],
+            destino_ayudantes="propio", destino_ayudantes_id=20,
+        ))
+        self.assertEqual(registro["tipo"], "alucarpin")
+        with self.conexion() as db:
+            fichaje = db.execute(
+                "SELECT tipo_destino,cliente,obra,ubicacion,poblacion,presupuesto_id,trabajo_propio_id "
+                "FROM fichajes_ayudantes"
+            ).fetchone()
+            pago = db.execute(
+                "SELECT importe,importe_pagado,estado_pago FROM pagos_jornadas"
+            ).fetchone()
+            imputacion = db.execute(
+                "SELECT destino,trabajo_id,presupuesto_id FROM imputaciones_ayudantes"
+            ).fetchone()
+        self.assertEqual(
+            tuple(fichaje),
+            ("reparacion", "Cliente reparación", "Cambiar ventana", "Calle 2", "Jaca", None, 20),
+        )
+        self.assertEqual(tuple(pago), (50, 0, "No pagado"))
+        self.assertEqual(tuple(imputacion), ("propio", 20, None))
+
+    def test_destino_adicional_inexistente_o_sin_ayudantes_no_guarda(self):
+        destino_inexistente = self.client.post(
+            "/registro-dia",
+            json=self.datos(
+                "alucarpin", cliente="", obra="Medir", ayudantes=[1],
+                destino_ayudantes="presupuesto", destino_ayudantes_id=999,
+            ),
+        )
+        sin_ayudantes = self.client.post(
+            "/registro-dia",
+            json=self.datos(
+                "alucarpin", cliente="", obra="Medir",
+                destino_ayudantes="propio", destino_ayudantes_id=20,
+            ),
+        )
+        self.assertEqual(destino_inexistente.status_code, 404)
+        self.assertEqual(sin_ayudantes.status_code, 422)
+        with self.conexion() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM trabajos_propios").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM fichajes_ayudantes").fetchone()[0], 0)
+
+    def test_rechaza_ayudante_duplicado_en_fecha_sin_crear_otra_jornada(self):
+        self.guardar(self.datos("faena", ayudantes=[1]))
+        respuesta = self.client.post(
+            "/registro-dia",
+            json=self.datos("faena", ayudantes=[1]),
+        )
+        self.assertEqual(respuesta.status_code, 409)
+        with self.conexion() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM fichajes_ayudantes").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pagos_jornadas").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM faenas").fetchone()[0], 1)
+
+    def test_ayudante_inexistente_revierte_el_registro_completo(self):
+        respuesta = self.client.post("/registro-dia", json=self.datos("faena", ayudantes=[999]))
+        self.assertEqual(respuesta.status_code, 404)
+        with self.conexion() as db:
+            for tabla in ("faenas", "jornadas_faenas", "diario_trabajo",
+                          "fichajes_ayudantes", "pagos_jornadas", "diario_trabajo_ayudantes",
+                          "imputaciones_ayudantes"):
+                self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0], 0)
+
+    def test_error_al_imputar_revierte_jornada_fichaje_y_pago(self):
+        with self.conexion() as db:
+            db.execute(
+                "CREATE TRIGGER fallo_imputacion BEFORE INSERT ON imputaciones_ayudantes "
+                "BEGIN SELECT RAISE(ABORT, 'prueba'); END"
+            )
+        with self.assertLogs("diario_trabajo", level="ERROR"):
+            respuesta = self.client.post("/registro-dia", json=self.datos("faena", ayudantes=[1]))
+        self.assertEqual(respuesta.status_code, 503)
+        with self.conexion() as db:
+            for tabla in ("faenas", "jornadas_faenas", "diario_trabajo",
+                          "fichajes_ayudantes", "pagos_jornadas", "diario_trabajo_ayudantes",
+                          "imputaciones_ayudantes"):
+                self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0], 0)
+
     def test_dos_reintentos_simultaneos_no_duplican(self):
         datos = self.datos()
         with ThreadPoolExecutor(max_workers=2) as ejecutor:
@@ -172,10 +328,10 @@ class DiarioTrabajoTests(unittest.TestCase):
         with self.conexion() as db:
             db.execute("CREATE TRIGGER fallo BEFORE INSERT ON diario_trabajo BEGIN SELECT RAISE(ABORT,'prueba'); END")
         with self.assertLogs("diario_trabajo", level="ERROR"):
-            respuesta = self.client.post("/registro-dia", json=self.datos())
+            respuesta = self.client.post("/registro-dia", json=self.datos(ayudantes=[1]))
         self.assertEqual(respuesta.status_code, 503)
         with self.conexion() as db:
-            for tabla in ("faenas", "jornadas_faenas", "diario_trabajo"):
+            for tabla in ("faenas", "jornadas_faenas", "diario_trabajo", "fichajes_ayudantes", "pagos_jornadas"):
                 self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0], 0)
 
     def test_snapshot_conserva_ubicacion_y_obra_del_dia(self):
@@ -293,6 +449,21 @@ class ActividadAlucarpinApiTests(unittest.TestCase):
             self.assertEqual(self.client.post("/trabajos", json={**self.datos, **cambios}).status_code, 400)
         actividad = self.client.post("/trabajos", json=self.datos).json()
         self.assertEqual(self.client.patch(f"/trabajos/{actividad['id']}", json={**self.datos, "tipo": "reparacion"}).status_code, 409)
+
+    def test_ayudante_solo_control_no_crea_cuenta_de_acceso(self):
+        respuesta = self.client.post("/ayudantes?solo_control=true", json={"nombre": "Ayudante nuevo"})
+        self.assertEqual(respuesta.status_code, 201, respuesta.text)
+        ayudante_id = respuesta.json()["id"]
+        self.assertTrue(respuesta.json()["solo_control"])
+        with api.conexion() as db:
+            cuenta = db.execute(
+                "SELECT id FROM usuarios WHERE ayudante_id = ?", (ayudante_id,)
+            ).fetchone()
+            columnas = {fila["name"] for fila in db.execute("PRAGMA table_info(fichajes_ayudantes)")}
+        self.assertIsNone(cuenta)
+        self.assertIn("faena_id_vinculada", columnas)
+        duplicado = self.client.post("/ayudantes?solo_control=true", json={"nombre": " ayudante nuevo "})
+        self.assertEqual(duplicado.status_code, 409)
 
 
 if __name__ == "__main__":

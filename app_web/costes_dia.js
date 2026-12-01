@@ -86,5 +86,11 @@
   fecha.value = /^\d{4}-\d{2}-\d{2}$/.test(fechaEnlace || '') ? fechaEnlace : hoy.toISOString().slice(0, 10);
   fecha.onchange = cargar;
   actualizar.onclick = cargar;
+  window.addEventListener('alucarpin:registro-dia-guardado', event => {
+    const nuevaFecha = event.detail?.fecha;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha || '')) return;
+    fecha.value = nuevaFecha;
+    cargar();
+  });
   cargar();
 })();
