@@ -66,6 +66,31 @@
     [data-diario-compacto] summary .dia-tipo { flex-shrink: 0; }
     [data-diario-compacto] details p { margin: 6px 0; }
     [data-diario-compacto] details a { display: inline-flex; align-items: center; min-height: 44px; }
+    .ayudantes-bloque { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid #ddd8cc; border-radius: 10px; background: #fafaf7; }
+    .ayudantes-bloque legend { padding: 0 4px; font-weight: 700; }
+    .ayudantes-bloque .mensaje { min-height: 0; margin: 0; }
+    .ayudantes-bloque .mensaje:empty { display: none; }
+    .segmento { display: inline-flex; justify-self: start; border: 1px solid #b9c4c2; border-radius: 8px; overflow: hidden; }
+    .segmento button { min-height: 38px; min-width: 64px; border-radius: 0; background: #fff; color: #223238; }
+    .segmento button[aria-pressed="true"] { background: #293f4a; color: #fff; }
+    .ayudantes-detalle { display: grid; gap: 8px; min-width: 0; }
+    .fichas-ayudantes { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ficha-ayudante { min-height: 36px; padding: 6px 12px; border: 1px solid #b9c4c2; border-radius: 18px; background: #fff; color: #223238; font-weight: 600; }
+    .ficha-ayudante[aria-pressed="true"] { border-color: #d45d3f; background: #d45d3f; color: #fff; }
+    .ficha-ayudante[aria-pressed="true"]::before { content: '✓ '; }
+    .importes-ayudantes { display: grid; gap: 4px; }
+    .importes-ayudantes:empty { display: none; }
+    .importe-fila { display: grid; grid-template-columns: minmax(0, 1fr) 110px; align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px dashed #ddd8cc; }
+    .importe-fila span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .importe-fila label { display: flex; align-items: center; gap: 4px; font-weight: 400; }
+    .importe-fila input { min-height: 36px; padding: 6px 8px; text-align: right; }
+    .ayudantes-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+    .ayuda { margin: 0; color: #5d6b6f; font-size: 0.85rem; }
+    .ayudantes-detalle select { min-height: 40px; padding: 6px 8px; }
+    #nuevo-ayudante summary { width: fit-content; min-height: 32px; padding: 4px 0; color: #293f4a; font-weight: 700; cursor: pointer; list-style: none; }
+    #nuevo-ayudante summary::-webkit-details-marker { display: none; }
+    .nuevo-ayudante-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 4px; }
+    .nuevo-ayudante-fila input, .nuevo-ayudante-fila button { min-height: 40px; padding: 6px 10px; }
     @media (max-width: 560px) { .fila { grid-template-columns: minmax(0, 1fr); } }
   </style>
 </head>
@@ -91,7 +116,7 @@
     <div id="control-personal">
     <section>
       <h2>Registrar trabajo y mi día</h2>
-      <p>Elige una obra existente o crea una nueva. Guardar registra tu día y, si corresponde, los días y gastos de tus ayudantes vinculados al mismo trabajo. El coste de los ayudantes queda pendiente, nunca se marca como pagado automáticamente.</p>
+      <p>Elige una obra existente o crea una nueva. Guardar registra tu día y, si vinieron, el coste de tus ayudantes (pendiente de pago).</p>
       <form id="formulario">
         <div class="fila"><label>Tipo <select id="tipo"><option value="faena">Faena a terceros</option><option value="presupuesto">Presupuesto</option><option value="reparacion">Reparación</option><option value="alucarpin">Alucarpin · trabajo interno</option></select></label><label>Día trabajado <input id="fecha-inicio" type="date" required></label></div>
         <label>Trabajo <select id="trabajo-destino" disabled><option value="">Cargando trabajos…</option></select></label>
@@ -100,16 +125,28 @@
         <div class="fila"><label>Obra o reparación <input id="obra" required></label><label>Dirección / ubicación <input id="ubicacion"></label></div>
         <div class="fila"><label>Población <input id="poblacion"></label><label id="numero-presupuesto-campo" hidden>Número del presupuesto nuevo (opcional) <input id="numero-presupuesto"></label></div>
         <label>Qué he hecho este día / observaciones <input id="observaciones" maxlength="2000"></label>
-        <fieldset>
-          <legend>Ayudantes que han trabajado hoy (opcional)</legend>
-          <p>Selecciona los ayudantes que estuvieron en esta jornada. Se registra un gasto por ayudante, con 50 € por defecto, sin registrar el pago. En una actividad interna puedes imputarlo a un presupuesto o reparación existente.</p>
-          <div id="ayudantes-disponibles" aria-live="polite">Cargando ayudantes…</div>
-          <div class="fila"><label>Coste por ayudante (€) <input id="importe-ayudante" type="number" min="0.01" max="10000" step="0.01" value="50"></label></div>
-          <label id="destino-coste-ayudantes-campo" hidden>Imputar coste de ayudantes a
-            <select id="destino-coste-ayudantes"><option value="">Alucarpin · gasto general del día</option></select>
-          </label>
-          <p id="aviso-destino-coste-ayudantes" hidden>Si todavía estás midiendo o preparando un presupuesto que no existe, deja el gasto general de Alucarpin.</p>
-          <div class="fila"><label>Nuevo ayudante <input id="nuevo-ayudante-nombre" maxlength="120" autocomplete="off"></label><button id="anadir-ayudante" type="button" disabled>Añadir a la lista</button></div>
+        <fieldset class="ayudantes-bloque">
+          <legend>¿Han venido ayudantes?</legend>
+          <div class="segmento" role="group" aria-label="¿Han venido ayudantes?">
+            <button id="ayudantes-no" type="button" aria-pressed="true">No</button>
+            <button id="ayudantes-si" type="button" aria-pressed="false">Sí</button>
+          </div>
+          <div id="ayudantes-detalle" class="ayudantes-detalle" hidden>
+            <div id="ayudantes-disponibles" class="fichas-ayudantes" role="group" aria-label="Ayudantes">Cargando…</div>
+            <div id="ayudantes-importes" class="importes-ayudantes"></div>
+            <div class="ayudantes-pie">
+              <span>Total ayudantes: <strong id="total-ayudantes">0,00 €</strong></span>
+              <span class="ayuda">Queda pendiente de pago</span>
+            </div>
+            <label id="destino-coste-ayudantes-campo" hidden>Imputar a
+              <select id="destino-coste-ayudantes"><option value="">Alucarpin · gasto general del día</option></select>
+            </label>
+            <p id="aviso-destino-coste-ayudantes" class="ayuda" hidden>¿Aún sin presupuesto? Déjalo en gasto general.</p>
+            <details id="nuevo-ayudante">
+              <summary>+ Nuevo ayudante</summary>
+              <div class="nuevo-ayudante-fila"><input id="nuevo-ayudante-nombre" maxlength="120" autocomplete="off" placeholder="Nombre" aria-label="Nombre del nuevo ayudante"><button id="anadir-ayudante" type="button" disabled>Añadir</button></div>
+            </details>
+          </div>
           <p id="mensaje-ayudantes" class="mensaje" role="status" aria-live="polite"></p>
         </fieldset>
         <button type="submit">Guardar trabajo</button><div id="mensaje" class="mensaje"></div>
@@ -275,26 +312,80 @@
     const mensajeAyudantes = document.querySelector('#mensaje-ayudantes');
     const nombreNuevoAyudante = document.querySelector('#nuevo-ayudante-nombre');
     const botonAnadirAyudante = document.querySelector('#anadir-ayudante');
+    const botonAyudantesSi = document.querySelector('#ayudantes-si');
+    const botonAyudantesNo = document.querySelector('#ayudantes-no');
+    const detalleAyudantes = document.querySelector('#ayudantes-detalle');
+    const listaImportesAyudantes = document.querySelector('#ayudantes-importes');
+    const totalAyudantes = document.querySelector('#total-ayudantes');
+    const IMPORTE_AYUDANTE = 50;
+    const formatoEuros = new Intl.NumberFormat('es-ES', {style: 'currency', currency: 'EUR'});
+    const ayudantesElegidos = new Map();
     let trabajosDisponibles = [];
     let trabajosCargados = false;
     let solicitudPendiente = null;
     const mensaje = document.querySelector('#mensaje');
+    const hayAyudantes = () => botonAyudantesSi.getAttribute('aria-pressed') === 'true';
+    function marcarHayAyudantes(si) {
+      botonAyudantesSi.setAttribute('aria-pressed', String(si));
+      botonAyudantesNo.setAttribute('aria-pressed', String(!si));
+      detalleAyudantes.hidden = !si;
+      listaImportesAyudantes.querySelectorAll('input').forEach(input => { input.disabled = !si; });
+      if (!si) mensajeAyudantes.textContent = '';
+    }
+    function dibujarImportesAyudantes() {
+      listaImportesAyudantes.replaceChildren(...[...ayudantesElegidos].map(([id, ayudante]) => {
+        const fila = document.createElement('div');
+        fila.className = 'importe-fila';
+        const nombre = document.createElement('span');
+        nombre.textContent = ayudante.nombre;
+        const etiqueta = document.createElement('label');
+        const importe = document.createElement('input');
+        Object.assign(importe, {type: 'number', min: '0.01', max: '10000', step: '0.01', required: true, value: ayudante.importe, disabled: !hayAyudantes()});
+        importe.setAttribute('aria-label', `Coste de ${ayudante.nombre} en euros`);
+        importe.addEventListener('input', () => { ayudante.importe = importe.value; actualizarTotalAyudantes(); });
+        etiqueta.append(importe, '€');
+        fila.append(nombre, etiqueta);
+        return fila;
+      }));
+      actualizarTotalAyudantes();
+    }
+    function actualizarTotalAyudantes() {
+      const total = [...ayudantesElegidos.values()].reduce((suma, a) => suma + (Number(a.importe) || 0), 0);
+      totalAyudantes.textContent = `${formatoEuros.format(total)}${ayudantesElegidos.size ? ` (${ayudantesElegidos.size})` : ''}`;
+    }
+    function alternarAyudante(ficha, ayudante) {
+      const elegido = !ayudantesElegidos.has(ayudante.id);
+      if (elegido) ayudantesElegidos.set(ayudante.id, {nombre: ayudante.nombre, importe: IMPORTE_AYUDANTE});
+      else ayudantesElegidos.delete(ayudante.id);
+      ficha.setAttribute('aria-pressed', String(elegido));
+      dibujarImportesAyudantes();
+    }
+    function crearFichaAyudante(ayudante) {
+      const ficha = document.createElement('button');
+      ficha.type = 'button';
+      ficha.className = 'ficha-ayudante';
+      ficha.dataset.id = ayudante.id;
+      ficha.textContent = ayudante.nombre;
+      ficha.setAttribute('aria-pressed', String(ayudantesElegidos.has(ayudante.id)));
+      ficha.addEventListener('click', () => alternarAyudante(ficha, ayudante));
+      return ficha;
+    }
     function dibujarAyudantes(ayudantes) {
       listadoAyudantes.replaceChildren();
       if (!ayudantes.length) {
-        listadoAyudantes.textContent = 'Todavía no hay ayudantes registrados.';
+        listadoAyudantes.textContent = 'Sin ayudantes. Añade uno abajo.';
         return;
       }
-      for (const ayudante of ayudantes) {
-        const etiqueta = document.createElement('label');
-        const casilla = document.createElement('input');
-        casilla.type = 'checkbox';
-        casilla.name = 'ayudantes';
-        casilla.value = ayudante.id;
-        etiqueta.append(casilla, document.createTextNode(` ${ayudante.nombre}`));
-        listadoAyudantes.append(etiqueta);
-      }
+      listadoAyudantes.append(...ayudantes.map(crearFichaAyudante));
     }
+    function limpiarAyudantes() {
+      ayudantesElegidos.clear();
+      listadoAyudantes.querySelectorAll('.ficha-ayudante').forEach(f => f.setAttribute('aria-pressed', 'false'));
+      dibujarImportesAyudantes();
+      marcarHayAyudantes(false);
+    }
+    botonAyudantesSi.addEventListener('click', () => marcarHayAyudantes(true));
+    botonAyudantesNo.addEventListener('click', () => marcarHayAyudantes(false));
     async function cargarAyudantes() {
       try {
         const respuesta = await apiFetch('/ayudantes', {cache: 'no-store'});
@@ -302,17 +393,18 @@
         if (!respuesta.ok) throw new Error(typeof ayudantes.detail === 'string' ? ayudantes.detail : 'No se pudo cargar la lista de ayudantes.');
         dibujarAyudantes(ayudantes.filter(a => a.activo));
       } catch (error) {
-        listadoAyudantes.textContent = `No se pudo cargar la lista de ayudantes: ${error.message}`;
-        mensajeAyudantes.textContent = 'Revisa la conexión antes de guardar si necesitas registrar ayudantes.';
-        mensajeAyudantes.className = 'mensaje error';
+        listadoAyudantes.textContent = `No se pudieron cargar: ${error.message}`;
       } finally {
         botonAnadirAyudante.disabled = false;
       }
     }
+    nombreNuevoAyudante.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); botonAnadirAyudante.click(); }
+    });
     botonAnadirAyudante.addEventListener('click', async () => {
       const nombre = nombreNuevoAyudante.value.trim();
       if (!nombre) {
-        mensajeAyudantes.textContent = 'Escribe el nombre del ayudante.';
+        mensajeAyudantes.textContent = 'Escribe el nombre.';
         mensajeAyudantes.className = 'mensaje error';
         nombreNuevoAyudante.focus();
         return;
@@ -324,17 +416,13 @@
         });
         const resultado = await respuesta.json();
         if (!respuesta.ok) throw new Error(typeof resultado.detail === 'string' ? resultado.detail : 'No se pudo añadir el ayudante.');
-        const casilla = document.createElement('input');
-        casilla.type = 'checkbox';
-        casilla.name = 'ayudantes';
-        casilla.value = resultado.id;
-        casilla.checked = true;
-        const etiqueta = document.createElement('label');
-        etiqueta.append(casilla, document.createTextNode(` ${resultado.nombre}`));
-        if (!listadoAyudantes.querySelector('input[name="ayudantes"]')) listadoAyudantes.replaceChildren();
-        listadoAyudantes.append(etiqueta);
+        if (!listadoAyudantes.querySelector('.ficha-ayudante')) listadoAyudantes.replaceChildren();
+        const ficha = crearFichaAyudante(resultado);
+        listadoAyudantes.append(ficha);
+        alternarAyudante(ficha, resultado);
         nombreNuevoAyudante.value = '';
-        mensajeAyudantes.textContent = 'Ayudante añadido solo para el control de jornadas y gastos; no se ha creado una cuenta de acceso.';
+        document.querySelector('#nuevo-ayudante').open = false;
+        mensajeAyudantes.textContent = `${resultado.nombre} añadido (sin cuenta de acceso).`;
         mensajeAyudantes.className = 'mensaje exito';
       } catch (error) {
         mensajeAyudantes.textContent = error.message;
@@ -833,7 +921,14 @@
       if (guardar.disabled) return;
       if (!trabajosCargados) { mensaje.textContent = 'No se han podido cargar los trabajos. Recarga antes de guardar para evitar duplicados.'; mensaje.className = 'mensaje error'; return; }
       const seleccionado = trabajosDisponibles.find(t => `${t.origen}:${t.origen_id}` === destinoTrabajo.value);
-      const ayudantesSeleccionados = [...formulario.querySelectorAll('input[name="ayudantes"]:checked')].map(casilla => Number(casilla.value));
+      const ayudantesSeleccionados = hayAyudantes() ? [...ayudantesElegidos.keys()] : [];
+      if (hayAyudantes() && !ayudantesSeleccionados.length) {
+        mensajeAyudantes.textContent = 'Marca al menos un ayudante o pulsa «No».';
+        mensajeAyudantes.className = 'mensaje error';
+        listadoAyudantes.scrollIntoView({behavior: 'smooth', block: 'center'});
+        return;
+      }
+      const importesAyudantes = Object.fromEntries(ayudantesSeleccionados.map(id => [id, Number(ayudantesElegidos.get(id).importe)]));
       const destinoCosteSeleccionado = tipo.value === 'alucarpin' && ayudantesSeleccionados.length
         ? destinoCosteAyudantes.value.split(':')
         : [];
@@ -845,7 +940,8 @@
         observaciones: document.querySelector('#observaciones').value,
         num_presupuesto: seleccionado || tipo.value === 'alucarpin' ? null : document.querySelector('#numero-presupuesto').value || null,
         ayudantes: ayudantesSeleccionados,
-        importe_ayudante: Number(document.querySelector('#importe-ayudante').value || 50),
+        importe_ayudante: IMPORTE_AYUDANTE,
+        importes_ayudantes: importesAyudantes,
         destino_ayudantes: destinoCosteSeleccionado[0] || null,
         destino_ayudantes_id: destinoCosteSeleccionado[1] ? Number(destinoCosteSeleccionado[1]) : null,
       };
@@ -866,6 +962,7 @@
         guardado = true;
         solicitudPendiente = null;
         formulario.reset();
+        limpiarAyudantes();
         tipo.value = datos.tipo;
         document.querySelector('#fecha-inicio').value = fechaLocalHoy();
         await cargarTrabajos();
@@ -882,8 +979,9 @@
         const textoDestinoAyudantes = destinoAyudantesGuardado
           ? `${destinoAyudantesGuardado.cliente} · ${destinoAyudantesGuardado.obra || destinoAyudantesGuardado.num_presupuesto || 'Trabajo existente'}`
           : datos.tipo === 'alucarpin' ? 'gasto general de Alucarpin' : 'este mismo trabajo';
+        const totalAyudantesGuardado = Object.values(datos.importes_ayudantes).reduce((suma, importe) => suma + importe, 0);
         const textoAyudantes = datos.ayudantes.length
-          ? ` Se han registrado ${datos.ayudantes.length} ayudante(s); el coste queda imputado a ${textoDestinoAyudantes} y pendiente de pago.`
+          ? ` Ayudantes: ${datos.ayudantes.length} · ${formatoEuros.format(totalAyudantesGuardado)} imputado a ${textoDestinoAyudantes}, pendiente de pago.`
           : '';
         mensaje.textContent = (datos.tipo === 'alucarpin' ? 'Actividad de Alucarpin guardada en tu día y calendario, sin generar cobros propios.' : 'Trabajo y día guardados. Ya aparecen en tu listado y calendario. Para otro día, puedes mantener este trabajo seleccionado.') + textoAyudantes;
         mensaje.className = 'mensaje exito';

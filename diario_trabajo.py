@@ -29,6 +29,7 @@ class RegistroDia(BaseModel):
     num_presupuesto: str | None = Field(default=None, max_length=160)
     ayudantes: list[int] = Field(default_factory=list, max_length=20)
     importe_ayudante: float = Field(default=50, gt=0, le=10000)
+    importes_ayudantes: dict[int, float] = Field(default_factory=dict, max_length=20)
     destino_ayudantes: Literal["presupuesto", "propio"] | None = None
     destino_ayudantes_id: int | None = Field(default=None, gt=0)
 
@@ -39,6 +40,10 @@ class RegistroDia(BaseModel):
         if len(set(self.ayudantes)) != len(self.ayudantes):
             raise ValueError("No repitas un ayudante en el mismo día.")
         self.ayudantes.sort()
+        if not set(self.importes_ayudantes) <= set(self.ayudantes):
+            raise ValueError("Hay importes de ayudantes no seleccionados.")
+        if any(not 0 < importe <= 10000 for importe in self.importes_ayudantes.values()):
+            raise ValueError("El importe de cada ayudante debe estar entre 0,01 y 10.000 €.")
         if self.tipo == "alucarpin":
             if self.origen is not None or self.origen_id is not None or self.num_presupuesto:
                 raise ValueError("Alucarpin es una actividad interna, no una obra ni un presupuesto.")
@@ -362,17 +367,18 @@ def crear_diario(conexion, administrador):
                     fichaje_id = db.execute(
                         "SELECT last_insert_rowid() AS id"
                     ).fetchone()["id"]
+                importe = datos.importes_ayudantes.get(ayudante_id, datos.importe_ayudante)
                 db.execute(
                     "INSERT INTO pagos_jornadas "
                     "(fichaje_id, importe, importe_pagado, forma_pago, estado_pago) "
                     "VALUES (?, ?, 0, 'Efectivo', 'No pagado')",
-                    (fichaje_id, datos.importe_ayudante),
+                    (fichaje_id, importe),
                 )
                 db.execute(
                     "INSERT INTO diario_trabajo_ayudantes "
                     "(solicitud_id, ayudante_id, fichaje_id, nombre, importe) "
                     "VALUES (?, ?, ?, ?, ?)",
-                    (solicitud, ayudante_id, fichaje_id, ayudante["nombre"], datos.importe_ayudante),
+                    (solicitud, ayudante_id, fichaje_id, ayudante["nombre"], importe),
                 )
                 valores_imputacion = (
                     id_imputacion if destino_imputacion == "faena" else None,
