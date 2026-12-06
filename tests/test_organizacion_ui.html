@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es">
-<head><meta charset="utf-8"><title>Prueba de apartados separados</title></head>
+<head><meta charset="utf-8"><title>Prueba de vista unificada de jornadas</title></head>
 <body>
   <pre id="resultado">Ejecutando...</pre>
   <iframe id="app" title="Panel de prueba" style="width:390px;height:800px"></iframe>
@@ -23,6 +23,14 @@
         ],
         '/presupuestos': [{ id: 7, cliente: 'Cliente P', num_presupuesto: 'P-7', bruto: 100, iva: 21, total_iva: 21, presupuesto_iva: 121, presupuesto_final: 130, efectivo: 9, estado: 'Aceptado' }],
         '/ayudantes': [{ id: 1, nombre: 'Ayudante prueba' }],
+        '/ayudantes/1/fichajes': [
+          { id: 101, ayudante_id: 1, fecha: '2026-12-01', tipo_destino: 'faena', cliente: 'Cliente A', obra: 'Obra A', ubicacion: 'Calle A', poblacion: 'Jaca', estado_revision: 'Validado' },
+          { id: 102, ayudante_id: 1, fecha: '2026-12-02', tipo_destino: 'reparacion', cliente: 'Cliente B', obra: 'Obra B', ubicacion: 'Calle B', poblacion: 'Huesca', estado_revision: 'Validado' },
+        ],
+        '/ayudantes/1/jornadas-pago': [
+          { fecha: '2026-12-01', revision: false, pago: { estado_pago: 'No pagado' } },
+          { fecha: '2026-12-02', revision: false, pago: { estado_pago: 'Pagado' } },
+        ],
         '/usuarios': [{ id: 1, usuario: 'prueba', rol: 'ayudante', activo: true }],
         '/gastos': [],
       };
@@ -72,7 +80,42 @@
       await esperar(() => d.querySelector('#ayudantes .ayudante'));
       comprobar([...d.querySelectorAll('[data-apartado]')].filter(e => e.tagName === 'BUTTON').map(e => e.dataset.apartado).join(',') === 'fichajes,pagos,liquidaciones', 'Ayudantes mezcla apartados');
       comprobar(!d.querySelector('#apartado-gastos,#formulario-faena,#formulario-presupuesto,#formulario-ayudante,#usuarios'), 'Quedan formularios ajenos en Ayudantes');
-      comprobar(d.querySelector('#apartado-dias').dataset.contenido === 'fichajes', 'Los dias no estan en Fichajes');
+      comprobar(d.querySelector('#apartado-dias').closest('#apartado-fichajes'), 'El resumen no esta dentro del mismo apartado');
+      comprobar(!d.querySelector('#resumen-tipo,#resumen-cliente,#resumen-ayudante,#resumen-obra,#resumen-desde,#resumen-hasta'), 'Duplica los filtros de jornadas');
+      comprobar(d.querySelectorAll('#apartado-fichajes section').length === 0, 'Separa las vistas de jornadas en varias secciones');
+      await esperar(() => d.querySelector('#listado-dias').textContent.includes('fichajes'));
+      d.querySelector('#vista-agrupada').click();
+      comprobar(d.querySelector('#vista-agrupada').getAttribute('aria-pressed') === 'true'
+        && d.querySelector('#apartado-dias').hidden === false
+        && d.querySelector('#vista-listado').hidden
+        && d.querySelector('#filtro-estado-pago').hidden
+        && d.querySelector('#exportar-jornadas').dataset.exportarListado === 'resumen-faenas',
+      'No cambia a agrupado con los controles correspondientes');
+      d.querySelector('#listado-tipo').value = 'faena';
+      d.querySelector('#listado-tipo').dispatchEvent(new w.Event('input'));
+      await esperar(() => d.querySelector('#listado-dias').textContent.includes('1 día de trabajo'));
+      comprobar(d.querySelector('#listado-dias').textContent.includes('1 día de trabajo')
+        && d.querySelector('#resumen-faenas').textContent.includes('Cliente A')
+        && !d.querySelector('#resumen-faenas').textContent.includes('Cliente B'),
+      'Los filtros compartidos no actualizan el agrupado');
+      d.querySelector('#exportar-jornadas').click();
+      await esperar(() => w.archivo);
+      const csvAgrupado = await w.archivo.text();
+      comprobar(csvAgrupado.includes('Días trabajados') && csvAgrupado.includes('Cliente A')
+        && !csvAgrupado.includes('Cliente B'), 'El CSV no exporta la vista agrupada filtrada');
+      w.archivo = null;
+      d.querySelector('#vista-detalle').click();
+      comprobar(d.querySelector('#vista-detalle').getAttribute('aria-pressed') === 'true'
+        && d.querySelector('#vista-listado').hidden === false
+        && d.querySelector('#apartado-dias').hidden
+        && !d.querySelector('#filtro-estado-pago').hidden
+        && d.querySelector('#exportar-jornadas').dataset.exportarListado === 'lista-general',
+      'No vuelve a detalle con acciones y filtro de pago');
+      d.querySelector('#exportar-jornadas').click();
+      await esperar(() => w.archivo);
+      const csvDetalle = await w.archivo.text();
+      comprobar(csvDetalle.includes('Estado de pago') && csvDetalle.includes('Cliente A')
+        && !csvDetalle.includes('Cliente B'), 'El CSV no exporta el detalle filtrado');
       comprobar(!w.solicitudes.some(s => ['/gastos', '/usuarios', '/presupuestos'].includes(s.url)), 'Ayudantes carga datos de otros paneles');
       comprobar(!w.errores.length, w.errores.join('; '));
       [d, w] = await cargar('mi_control.html');
@@ -161,7 +204,7 @@
       const ids = [...d.querySelectorAll('[id]')].map(elemento => elemento.id);
       comprobar(new Set(ids).size === ids.length, 'Identificadores duplicados');
       comprobar(d.documentElement.scrollWidth <= w.innerWidth, 'Configuracion desborda el movil');
-      document.querySelector('#resultado').textContent = 'OK: apartados separados, altas/edicion/borrado simulados, pagos intactos, filtros/CSV, borradores, errores y movil.';
+      document.querySelector('#resultado').textContent = 'OK: jornadas unificadas, filtros compartidos, altas/edicion/borrado simulados, pagos, CSV, borradores, errores y movil.';
     })().catch(error => { document.querySelector('#resultado').textContent = 'ERROR: ' + error.message; throw error; });
   </script>
 </body>

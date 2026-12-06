@@ -16,15 +16,19 @@
     <section data-contenido="pagos" hidden><h2>Estado de pagos</h2><div class="estado-grid"><button class="estado-dato estado-pagado" data-filtro-estado="Pagado" type="button">Pagado<strong id="contador-pagado">0</strong></button><button class="estado-dato estado-parcial" data-filtro-estado="Parcial" type="button">Parcial<strong id="contador-parcial">0</strong></button><button class="estado-dato estado-pendiente" data-filtro-estado="No pagado" type="button">Pendiente<strong id="contador-pendiente">0</strong></button><button class="estado-dato estado-parcial" data-filtro-estado="Revisar" type="button">Revisión necesaria<strong id="contador-revision">0</strong></button><button class="estado-dato estado-total" data-filtro-estado="Todos" type="button">Total jornadas<strong id="contador-total">0</strong></button></div></section>
     <section><h2>Seleccionar ayudante</h2><div id="ayudantes" class="ayudantes">Cargando...</div></section>
     <nav class="menu-apartados" aria-label="Apartados de Ayudantes">
-          <button type="button" data-apartado="fichajes" aria-pressed="true" aria-controls="apartado-fichajes apartado-edicion apartado-dias">Fichajes</button>
+          <button type="button" data-apartado="fichajes" aria-pressed="true" aria-controls="apartado-fichajes apartado-edicion">Fichajes</button>
           <button type="button" data-apartado="pagos" aria-pressed="false" aria-controls="apartado-pagos apartado-periodo">Pagos</button>
           <button type="button" data-apartado="liquidaciones" aria-pressed="false" aria-controls="apartado-liquidaciones apartado-crear-liquidacion">Liquidaciones</button>
     </nav>
     <p id="contexto-ayudante" class="contexto-ayudante" role="status" aria-live="polite">Ayudante activo: todos. Selecciona uno para preparar sus pagos.</p>
     <p id="mensaje-ayudantes" class="mensaje" role="status" aria-live="polite"></p>
     <section id="apartado-fichajes" data-contenido="fichajes">
-      <h2>Listado general de fichajes</h2>
-      <p>Selecciona una línea para modificarla o borrarla.</p>
+      <h2>Jornadas de ayudantes</h2>
+      <p>Consulta cada fichaje o agrupa los días por faena.</p>
+      <div class="selector-vista" role="group" aria-label="Vista de jornadas">
+        <button id="vista-detalle" type="button" aria-pressed="true" aria-controls="vista-listado">Detalle</button>
+        <button id="vista-agrupada" type="button" aria-pressed="false" aria-controls="apartado-dias">Agrupar por faena</button>
+      </div>
       <div class="fila">
         <label>Tipo de trabajo <select id="listado-tipo"><option value="">Todos</option><option value="faena">Faenas a 3º</option><option value="presupuesto">Presupuestos Alucarpin</option><option value="reparacion">Reparaciones</option><option value="pendiente">Pendientes de vincular</option></select></label>
         <label>Cliente <select id="listado-cliente"><option value="">Todos los clientes</option></select></label>
@@ -32,14 +36,20 @@
         <label>Buscar faena / obra <input id="listado-obra" type="search" placeholder="Nombre de la obra"></label>
         <label>Desde <input id="listado-desde" type="date"></label>
         <label>Hasta <input id="listado-hasta" type="date"></label>
-        <label>Estado de pago <select id="listado-estado"><option value="Todos">Todos</option><option value="No pagado">No pagado</option><option value="Parcial">Parcial</option><option value="Pagado">Pagado</option><option value="Revisar">Revisión necesaria</option></select></label>
+        <label id="filtro-estado-pago">Estado de pago <select id="listado-estado"><option value="Todos">Todos</option><option value="No pagado">No pagado</option><option value="Parcial">Parcial</option><option value="Pagado">Pagado</option><option value="Revisar">Revisión necesaria</option></select></label>
       </div>
-      <button id="listado-limpiar" type="button">Limpiar filtros de fichajes</button>
-      <button type="button" data-exportar-listado="lista-general">Descargar fichajes filtrados (CSV)</button>
-      <p>El recuento incluye los fines de semana registrados y cuenta cada fecha una vez por ayudante, aunque tenga varios fichajes ese día.</p>
+      <button id="listado-limpiar" type="button">Limpiar filtros</button>
+      <button id="exportar-jornadas" type="button" data-exportar-listado="lista-general">Descargar fichajes filtrados (CSV)</button>
       <p id="listado-dias" class="mensaje" role="status" aria-live="polite">Cargando días trabajados...</p>
-      <div class="lista-general">
-        <table><thead><tr><th>Ayudante</th><th>Tipo</th><th>Día</th><th>Cliente</th><th>Obra</th><th>Ubicación</th><th>Población</th><th>Acciones</th></tr></thead><tbody id="lista-general"><tr><td colspan="8">Cargando...</td></tr></tbody></table>
+      <div id="vista-listado">
+        <p>Selecciona un fichaje para modificarlo, validarlo o borrarlo.</p>
+        <div class="lista-general">
+          <table><thead><tr><th>Ayudante</th><th>Tipo</th><th>Día</th><th>Cliente</th><th>Obra</th><th>Ubicación</th><th>Población</th><th>Acciones</th></tr></thead><tbody id="lista-general"><tr><td colspan="8">Cargando...</td></tr></tbody></table>
+        </div>
+      </div>
+      <div id="apartado-dias" hidden>
+        <p>Cuenta cada fecha una vez por ayudante y faena. Si trabaja en varias faenas el mismo día, cuenta en cada una.</p>
+        <div class="lista-general"><table><thead><tr><th>Ayudante</th><th>Tipo de trabajo</th><th>Cliente</th><th>Faena / obra</th><th>Ubicación</th><th>Días trabajados</th></tr></thead><tbody id="resumen-faenas"><tr><td colspan="6">Cargando...</td></tr></tbody></table></div>
       </div>
       <div id="mensaje-general" class="mensaje"></div>
     </section>
@@ -83,22 +93,6 @@
         <div class="dato">Pendiente<strong id="pendiente">0,00 €</strong></div>
         <div class="dato">Estado<strong id="estado">Pendiente</strong></div>
       </div>
-    </section>
-    <section id="apartado-dias" data-contenido="fichajes">
-      <h2>Días trabajados por faena</h2>
-      <div class="fila">
-        <label>Tipo de trabajo <select id="resumen-tipo"><option value="">Todos</option><option value="faena">Faenas a 3º</option><option value="presupuesto">Presupuestos Alucarpin</option><option value="reparacion">Reparaciones</option><option value="pendiente">Pendientes de vincular</option></select></label>
-        <label>Cliente <select id="resumen-cliente"><option value="">Todos los clientes</option></select></label>
-        <label>Ayudante <select id="resumen-ayudante"><option value="">Todos los ayudantes</option></select></label>
-        <label>Buscar faena / obra <input id="resumen-obra" type="search" placeholder="Nombre de la obra"></label>
-        <label>Desde <input id="resumen-desde" type="date"></label>
-        <label>Hasta <input id="resumen-hasta" type="date"></label>
-      </div>
-      <button id="resumen-limpiar" type="button">Limpiar filtros de días</button>
-      <button type="button" data-exportar-listado="resumen-faenas">Descargar desglose de días (CSV)</button>
-      <p>Recuento basado en los fichajes, incluidos sábados y domingos. Cada fecha cuenta una vez por ayudante; dos ayudantes el mismo día suman dos días de trabajo. Si un ayudante trabaja en varias faenas el mismo día, ese día aparece en cada faena, pero solo una vez en el total.</p>
-      <p id="resumen-dias" class="mensaje" role="status" aria-live="polite">Cargando días trabajados...</p>
-      <div class="lista-general"><table><thead><tr><th>Ayudante</th><th>Tipo de trabajo</th><th>Cliente</th><th>Faena / obra</th><th>Ubicación</th><th>Días trabajados</th></tr></thead><tbody id="resumen-faenas"><tr><td colspan="6">Cargando...</td></tr></tbody></table></div>
     </section>
     <section id="apartado-liquidaciones" data-contenido="liquidaciones" hidden>
       <h2>Liquidaciones guardadas</h2>
@@ -220,8 +214,7 @@
           registrosDiasCargados = true;
           actualizarContadores();
           actualizarFiltrosDias();
-          pintarListadoGeneral();
-          pintarResumenDias();
+          pintarVistaFichajes();
         }
 
         function actualizarFiltrosDias() {
@@ -233,8 +226,6 @@
             ayudantes.set(String(fichaje.ayudante_id), fichaje.nombreAyudante);
           });
           [
-            ['#resumen-cliente', clientes, 'Todos los clientes'],
-            ['#resumen-ayudante', ayudantes, 'Todos los ayudantes'],
             ['#listado-cliente', clientes, 'Todos los clientes'],
             ['#listado-ayudante', ayudantes, 'Todos los ayudantes'],
           ].forEach(([selector, opciones, etiqueta]) => {
@@ -261,14 +252,18 @@
         }
 
         function pintarResumenDias() {
-          const mensajeResumen = document.querySelector('#resumen-dias');
+          const mensajeResumen = document.querySelector('#listado-dias');
           const cuerpo = document.querySelector('#resumen-faenas');
           cuerpo.replaceChildren();
           try {
             if (!registrosDiasCargados) {
               throw new Error('Los fichajes aún no están disponibles. Recarga la página para volver a intentarlo.');
             }
-            const resumen = AlucarpinJornadas.resumir(registrosGenerales, leerFiltrosDias('resumen'));
+            const filtros = {
+              ...leerFiltrosDias('listado'),
+              ayudante: String(filtroAyudanteGeneral ?? ''),
+            };
+            const resumen = AlucarpinJornadas.resumir(registrosGenerales, filtros);
             mensajeResumen.className = 'mensaje';
             mensajeResumen.textContent = textoResumenDias(resumen);
             if (!resumen.grupos.length) {
@@ -289,16 +284,6 @@
           }
         }
 
-        ['tipo', 'cliente', 'ayudante', 'obra', 'desde', 'hasta'].forEach(nombre => {
-          document.querySelector(`#resumen-${nombre}`).addEventListener('input', pintarResumenDias);
-        });
-        document.querySelector('#resumen-limpiar').addEventListener('click', () => {
-          ['tipo', 'cliente', 'ayudante', 'obra', 'desde', 'hasta'].forEach(nombre => {
-            document.querySelector(`#resumen-${nombre}`).value = '';
-          });
-          pintarResumenDias();
-        });
-
         ['tipo', 'cliente', 'ayudante', 'obra', 'desde', 'hasta', 'estado'].forEach(nombre => {
           document.querySelector(`#listado-${nombre}`).addEventListener('input', () => {
             if (nombre === 'ayudante') {
@@ -314,9 +299,33 @@
               filtroEstadoPago = document.querySelector('#listado-estado').value;
               actualizarSeleccionEstado();
             }
-            pintarListadoGeneral();
+            pintarVistaFichajes();
           });
         });
+        document.querySelector('#vista-detalle').addEventListener('click', () => cambiarVistaFichajes('detalle'));
+        document.querySelector('#vista-agrupada').addEventListener('click', () => cambiarVistaFichajes('agrupada'));
+
+        function cambiarVistaFichajes(vista) {
+          vistaFichajes = vista;
+          const detalle = vista === 'detalle';
+          document.querySelector('#vista-detalle').setAttribute('aria-pressed', String(detalle));
+          document.querySelector('#vista-agrupada').setAttribute('aria-pressed', String(!detalle));
+          document.querySelector('#vista-listado').hidden = !detalle;
+          document.querySelector('#apartado-dias').hidden = detalle;
+          document.querySelector('#filtro-estado-pago').hidden = !detalle;
+          const exportar = document.querySelector('#exportar-jornadas');
+          exportar.dataset.exportarListado = detalle ? 'lista-general' : 'resumen-faenas';
+          exportar.textContent = detalle ? 'Descargar fichajes filtrados (CSV)' : 'Descargar días por faena (CSV)';
+          const avisoExportar = exportar.nextElementSibling;
+          if (avisoExportar?.matches('[role="status"]')) avisoExportar.textContent = '';
+          pintarVistaFichajes();
+        }
+
+        function pintarVistaFichajes() {
+          if (vistaFichajes === 'agrupada') pintarResumenDias();
+          else pintarListadoGeneral();
+        }
+
         function limpiarFiltrosFichajes() {
           ['tipo', 'cliente', 'ayudante', 'obra', 'desde', 'hasta'].forEach(nombre => {
             document.querySelector(`#listado-${nombre}`).value = '';
@@ -326,7 +335,7 @@
           filtroEstadoPago = 'Todos';
           document.querySelector('#listado-estado').value = 'Todos';
           actualizarSeleccionEstado();
-          pintarListadoGeneral();
+          pintarVistaFichajes();
         }
         document.querySelector('#listado-limpiar').addEventListener('click', limpiarFiltrosFichajes);
 
@@ -356,12 +365,13 @@
             if (!registrosDiasCargados) {
               throw new Error('Los fichajes aún no están disponibles. Recarga la página para volver a intentarlo.');
             }
-            registros = AlucarpinJornadas.filtrar(registrosGenerales, {
+            const filtros = {
               ...leerFiltrosDias('listado'),
               ayudante: String(filtroAyudanteGeneral ?? ''),
               estado: filtroEstadoPago === 'Todos' ? '' : filtroEstadoPago,
-            });
-            contador.textContent = `${registros.length} fichajes. ${textoResumenDias(AlucarpinJornadas.resumir(registros))}`;
+            };
+            registros = AlucarpinJornadas.filtrar(registrosGenerales, filtros);
+            contador.textContent = `${registros.length} fichajes. ${textoResumenDias(AlucarpinJornadas.resumir(registros, filtros))}`;
             contador.className = 'mensaje';
           } catch (error) {
             contador.textContent = error.message;
@@ -577,10 +587,11 @@
       actualizarSeleccionEstado();
       mostrarApartado('fichajes');
       location.hash = 'fichajes';
-      pintarListadoGeneral();
+      cambiarVistaFichajes('detalle');
     }));
     let registrosGenerales = [];
     let registrosDiasCargados = false;
+    let vistaFichajes = 'detalle';
     let filtroAyudanteGeneral = null;
     let filtroEstadoPago = 'Todos';
 
@@ -612,7 +623,7 @@
       marcarAyudante(id);
       filtroAyudanteGeneral = Number(id);
       document.querySelector('#listado-ayudante').value = String(id);
-      pintarListadoGeneral();
+      pintarVistaFichajes();
       await cargarFichajes();
       await cargarLiquidaciones();
     }
@@ -820,9 +831,6 @@
       const contador = document.querySelector('#listado-dias');
       contador.textContent = `No se pudieron cargar los días trabajados: ${error.message}`;
       contador.className = 'mensaje error';
-      const resumen = document.querySelector('#resumen-dias');
-      resumen.textContent = `No se pudieron cargar los días trabajados: ${error.message}`;
-      resumen.className = 'mensaje error';
       document.querySelector('#resumen-faenas').innerHTML = '<tr><td colspan="6">No se pudo cargar el resumen.</td></tr>';
     });
     cargarFaenasVinculacion().catch(error => { mensajeGeneral.textContent = error.message; mensajeGeneral.className = 'mensaje error'; });

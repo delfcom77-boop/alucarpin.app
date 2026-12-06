@@ -55,6 +55,9 @@
     .menu-apartados { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
     .menu-apartados button { background: #e5efed; color: #1d4d50; border: 2px solid transparent; padding: 10px; font-weight: 700; cursor: pointer; }
     .menu-apartados button[aria-pressed="true"] { background: #293f4a; color: #fff; }
+    .selector-vista { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .selector-vista button { min-height: 40px; padding: 8px 14px; border: 2px solid transparent; background: #e5efed; color: #1d4d50; font-weight: 700; cursor: pointer; }
+    .selector-vista button[aria-pressed="true"] { background: #293f4a; color: #fff; }
     button:focus-visible, a:focus-visible, .lista-general:focus-visible { outline: 3px solid #d45d3f; outline-offset: 3px; }
     section, form, .fila > *, .ayudante-item, .estado-dato { min-width: 0; }
     section p, .mensaje, .dato, .ayudante { overflow-wrap: anywhere; }
