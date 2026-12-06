@@ -11,6 +11,8 @@
       window.confirm = () => true;
       window.registros = [];
       window.liquidaciones = [];
+      window.trabajosPanel = [];
+      window.diasPanel = [];
       window.peticiones = [];
       window.fallar = false;
       window.setInterval = () => 0;
@@ -23,6 +25,8 @@
         const metodo = opciones.method || 'GET';
         const datos = opciones.body ? JSON.parse(opciones.body) : null;
         peticiones.push({ url, metodo, datos });
+        if (url === '/trabajos') return new Response(JSON.stringify(trabajosPanel));
+        if (url === '/mis-dias') return new Response(JSON.stringify(diasPanel));
         if (url === '/ayudantes') return new Response('[{"id":1,"nombre":"Dani","activo":1}]');
         if (url === '/catalogo-obras') return new Response(JSON.stringify(catalogo));
         if (url === '/ayudantes/1/fichajes') return new Response(JSON.stringify(registros));
@@ -222,6 +226,45 @@
       comprobar(m.peticiones.some(p => p.url === '/fichajes/1/validacion' && p.metodo === 'PATCH'), 'Mi control permite validar la jornada');
       md.querySelector('#control-lista-jornadas tr button:last-child').click();
       await esperar(() => !m.registros.length && m.peticiones.some(p => p.url === '/fichajes/1' && p.metodo === 'DELETE'));
+
+      m.trabajosPanel = [
+        { tipo: 'presupuesto', origen: 'presupuesto', origen_id: 10, estado: 'Aceptado', cliente: 'Cliente aceptado', num_presupuesto: 'P-10' },
+        { tipo: 'presupuesto', origen: 'presupuesto', origen_id: 11, estado: 'Presupuesto', cliente: 'Cliente pendiente', num_presupuesto: 'P-10' },
+      ];
+      m.diasPanel = [{
+        fecha: '2026-10-14',
+        tipo: 'alucarpin',
+        ayudantes: [{ id: 1, nombre: 'Dani', importe: 50 }],
+      }];
+      m.registros = [
+        { ...original, id: 10, fecha: '2026-10-13', tipo_destino: 'faena', faena_id_vinculada: 25 },
+        { ...original, id: 11, fecha: '2026-10-14', tipo_destino: 'pendiente', cliente: 'Alucarpin' },
+        { ...original, id: 12, fecha: '2026-10-15', tipo_destino: 'reparacion', trabajo_propio_id: 20 },
+        { ...original, id: 13, fecha: '2026-10-16', tipo_destino: 'presupuesto', presupuesto_id: 10, num_presupuesto: 'P-10' },
+        { ...original, id: 14, fecha: '2026-10-17', tipo_destino: 'presupuesto', presupuesto_id: 11, num_presupuesto: 'P-10' },
+        { ...original, id: 15, fecha: '2026-10-18', tipo_destino: 'pendiente', cliente: 'Cliente sin vínculo' },
+        { ...original, id: 16, fecha: '2026-10-19', tipo_destino: 'presupuesto', num_presupuesto: 'P-10' },
+      ];
+      await m.AlucarpinControlAyudantes.cargar();
+      const filtroTipoControl = md.querySelector('#control-filtro-tipo');
+      const filtrarTipoControl = valor => {
+        filtroTipoControl.value = valor;
+        filtroTipoControl.dispatchEvent(new m.Event('change'));
+        return md.querySelectorAll('#control-lista-jornadas tr').length;
+      };
+      comprobar([...filtroTipoControl.querySelectorAll('optgroup')].map(grupo => grupo.label)
+        .join('|') === 'Faenas a 3º|Alucarpin Samitier', 'Agrupa los tipos de trabajo en dos categorías');
+      comprobar(filtrarTipoControl('faena') === 1, 'Filtra las faenas a terceros');
+      comprobar(filtrarTipoControl('alucarpin') === 1
+        && md.querySelector('#control-lista-jornadas').textContent.includes('Faena interna'),
+      'Identifica la faena interna de Alucarpin');
+      comprobar(filtrarTipoControl('reparacion') === 1, 'Filtra las reparaciones');
+      comprobar(filtrarTipoControl('presupuesto_aceptado') === 2, 'Separa aceptados por id o número de presupuesto');
+      comprobar(filtrarTipoControl('presupuesto_pendiente') === 1, 'Mantiene visibles los presupuestos pendientes');
+      comprobar(filtrarTipoControl('pendiente') === 2, 'Incluye todos los fichajes sin destino aunque tengan tipo indicado');
+      m.registros = [];
+      m.diasPanel = [];
+      await m.AlucarpinControlAyudantes.cargar();
 
       md.querySelector('#control-liquidacion-ayudante').value = '1';
       md.querySelector('#control-liquidacion-desde').value = '2026-10-10';

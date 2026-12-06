@@ -21,6 +21,9 @@
   let ayudantes = [];
   let registros = [];
   let destinos = [];
+  let actividadesInternas = new Set();
+  let presupuestosAceptadosIds = new Set();
+  let presupuestosAceptadosNumeros = new Set();
   let catalogoCargado = false;
   let carga = 0;
   let operando = false;
@@ -42,10 +45,34 @@
     mensaje.textContent = texto;
     mensaje.className = error ? 'mensaje error' : 'mensaje';
   };
+  const claveAyudanteDia = (ayudanteId, fecha) => `${ayudanteId}:${fecha}`;
+  const presupuestoAceptado = registro => {
+    if (registro.presupuesto_id !== undefined && registro.presupuesto_id !== null
+      && String(registro.presupuesto_id).trim()) {
+      return presupuestosAceptadosIds.has(Number(registro.presupuesto_id));
+    }
+    const numero = String(registro.num_presupuesto || '').trim().toLocaleLowerCase();
+    return Boolean(numero && presupuestosAceptadosNumeros.has(numero));
+  };
+  const categoriaTrabajo = registro => {
+    if (registro.tipo_destino === 'faena') return 'faena';
+    if (registro.tipo_destino === 'reparacion') return 'reparacion';
+    if (registro.tipo_destino === 'presupuesto') {
+      return presupuestoAceptado(registro) ? 'presupuesto_aceptado' : 'presupuesto_pendiente';
+    }
+    if (registro.tipo_destino === 'alucarpin'
+      || (registro.tipo_destino === 'pendiente'
+        && actividadesInternas.has(claveAyudanteDia(registro.ayudante_id, registro.fecha)))) {
+      return 'alucarpin';
+    }
+    return 'pendiente';
+  };
   const tipoTexto = tipo => ({
     faena: 'Faena a 3º',
-    presupuesto: 'Presupuesto Alucarpin',
+    presupuesto_aceptado: 'Presupuesto aceptado',
+    presupuesto_pendiente: 'Presupuesto pendiente',
     reparacion: 'Reparación',
+    alucarpin: 'Faena interna',
     pendiente: 'Pendiente de vincular',
   }[tipo] || tipo || 'Sin indicar');
 
@@ -71,7 +98,7 @@
       (!filtroAyudante.value || String(registro.ayudante_id) === filtroAyudante.value)
       && (!filtroTipo.value || (filtroTipo.value === 'pendiente'
         ? !registro.faena_id_vinculada && !registro.presupuesto_id && !registro.trabajo_propio_id && !registro.num_presupuesto
-        : registro.tipo_destino === filtroTipo.value))
+        : categoriaTrabajo(registro) === filtroTipo.value))
       && (!filtroDesde.value || registro.fecha >= filtroDesde.value)
       && (!filtroHasta.value || registro.fecha <= filtroHasta.value)
     );
@@ -102,7 +129,7 @@
       const valores = [
         mostrarFecha(registro.fecha),
         registro.nombreAyudante,
-        tipoTexto(registro.tipo_destino),
+        tipoTexto(categoriaTrabajo(registro)),
         registro.cliente,
         registro.obra,
         registro.revisionPago ? 'Revisar' : euros(registro.pago?.importe),
@@ -258,8 +285,26 @@
     resumen.className = 'mensaje';
     mostrarMensaje('');
     try {
-      const respuestaAyudantes = await apiFetch('/ayudantes', { cache: 'no-store' });
+      const [respuestaAyudantes, respuestaTrabajos, respuestaDias] = await Promise.all([
+        apiFetch('/ayudantes', { cache: 'no-store' }),
+        apiFetch('/trabajos', { cache: 'no-store' }),
+        apiFetch('/mis-dias', { cache: 'no-store' }),
+      ]);
       ayudantes = await respuestaOk(respuestaAyudantes, 'No se pudieron cargar los ayudantes');
+      const trabajos = await respuestaOk(respuestaTrabajos, 'No se pudieron cargar los trabajos');
+      const dias = await respuestaOk(respuestaDias, 'No se pudieron cargar tus días');
+      presupuestosAceptadosIds = new Set(trabajos
+        .filter(trabajo => trabajo.origen === 'presupuesto' && trabajo.estado === 'Aceptado')
+        .map(trabajo => Number(trabajo.origen_id)));
+      presupuestosAceptadosNumeros = new Set(trabajos
+        .filter(trabajo => trabajo.origen === 'presupuesto' && trabajo.estado === 'Aceptado' && trabajo.num_presupuesto)
+        .map(trabajo => String(trabajo.num_presupuesto).trim().toLocaleLowerCase()));
+      actividadesInternas = new Set();
+      dias.filter(dia => dia.tipo === 'alucarpin').forEach(dia => {
+        (dia.ayudantes || []).forEach(ayudante => {
+          actividadesInternas.add(claveAyudanteDia(ayudante.id, dia.fecha));
+        });
+      });
       cargarOpcionesAyudantes();
       const grupos = await Promise.all(ayudantes.map(async ayudante => {
         const respuesta = await apiFetch(`/ayudantes/${ayudante.id}/fichajes`, { cache: 'no-store' });

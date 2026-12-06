@@ -198,7 +198,19 @@
       <p>Registra ayudantes al guardar un trabajo y gestiona aquí sus fichajes y pagos. En el apartado Ayudantes solo se consultan y exportan.</p>
       <div class="fila">
         <label>Ayudante <select id="control-filtro-ayudante"><option value="">Todos</option></select></label>
-        <label>Tipo de trabajo <select id="control-filtro-tipo"><option value="">Todos</option><option value="faena">Faena a 3º</option><option value="presupuesto">Presupuesto Alucarpin</option><option value="reparacion">Reparación</option><option value="pendiente">Pendiente de vincular</option></select></label>
+        <label>Tipo de trabajo
+          <select id="control-filtro-tipo">
+            <option value="">Todos</option>
+            <optgroup label="Faenas a 3º"><option value="faena">Faenas a 3º</option></optgroup>
+            <optgroup label="Alucarpin Samitier">
+              <option value="alucarpin">Faena interna</option>
+              <option value="reparacion">Reparaciones</option>
+              <option value="presupuesto_aceptado">Presupuestos aceptados</option>
+              <option value="presupuesto_pendiente">Presupuestos pendientes</option>
+            </optgroup>
+            <option value="pendiente">Pendiente de vincular</option>
+          </select>
+        </label>
       </div>
       <div class="fila">
         <label>Desde <input id="control-filtro-desde" type="date"></label>

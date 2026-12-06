@@ -232,17 +232,20 @@ Los dias se calculan a partir de los fichajes, no de las compras ni de los impor
 
 ### Filtros del listado general de fichajes
 
-En **Ayudantes -> Listado general de fichajes** estan disponibles los mismos filtros por tipo de trabajo, cliente, ayudante, obra y fechas. Ademas, puedes filtrar por estado de pago. El listado muestra el numero de fichajes visibles y el total de dias trabajados de esos registros, con el mismo criterio de recuento anterior.
+En **Ayudantes -> Listado general de fichajes** estan disponibles los mismos filtros por tipo de trabajo, cliente, ayudante, obra y fechas. Ademas, puedes filtrar por estado de pago. El listado muestra el numero de fichajes visibles y el total de dias trabajados de esos registros, con el mismo criterio de recuento anterior. Esta pantalla es solo de consulta y exportacion; para modificar jornadas, pagos o liquidaciones, entra en **Mi control -> Ayudantes**.
 
-El selector de ayudante se coordina con los botones de ayudantes de la parte superior, y el estado de pago con los botones Pagado, Parcial, Pendiente y Total jornadas. **Limpiar filtros de fichajes** restablece todos los filtros del listado. Estos filtros no cambian el resumen de dias por faena. Los botones Modificar, Validar y Borrar siguen disponibles en las filas filtradas.
+El selector de ayudante se coordina con los botones de ayudantes de la parte superior, y el estado de pago con los botones Pagado, Parcial, Pendiente y Total jornadas. **Limpiar filtros de fichajes** restablece todos los filtros del listado. Estos filtros no cambian el resumen de dias por faena.
 
 ### Organizacion de Ayudantes
 
-En **Ayudantes** quedan **Fichajes**, **Pagos** y **Liquidaciones**. **Gestionar
-ayudantes**, usuarios y copias estan en **Configuracion**. Desde **Mi control**
-se gestionan **Faenas a terceros**, **Presupuestos** y **Gastos** directamente,
-ademas de **Mis trabajos y dias**. Los gastos de jornadas enlazan con **Pagos**
-del ayudante y la fecha correspondientes; no crean un segundo pago.
+En **Ayudantes** quedan **Fichajes**, **Pagos** y **Liquidaciones** para consulta.
+**Gestionar ayudantes**, usuarios y copias estan en **Configuracion**. Desde
+**Mi control -> Ayudantes** se gestionan jornadas, pagos y liquidaciones. El
+filtro de tipo separa **Faenas a 3º** de **Alucarpin Samitier**, que agrupa
+faena interna, reparaciones y presupuestos aceptados o pendientes. Los fichajes
+sin destino se mantienen en **Pendiente de vincular**. Los gastos de jornadas
+enlazan con **Pagos** del ayudante y la fecha correspondientes; no crean un
+segundo pago.
 Desde **Mi control** tambien hay accesos a **Resumen de gestion**, **Agenda y
 citas**, **Tareas**, **Almacen**, **Alarmas** y **Remates**. El menu principal
 conserva accesos directos a estas herramientas.
@@ -267,7 +270,7 @@ Solo el administrador puede crear clientes y obras nuevos. En **Mi control -> Fa
 
 El ayudante introduce manualmente el dia, el tipo de destino, el cliente, la obra, la ubicacion y la poblacion. Si no sabe el tipo, puede elegir **No se el tipo de trabajo**. No necesita que el cliente o la obra existan en el catalogo: el fichaje se guarda **Pendiente de vincular**, sin crear faenas, presupuestos ni reparaciones automaticamente.
 
-El administrador abre **Ayudantes -> Listado general de fichajes -> Modificar** y selecciona **Vincular a presupuesto, faena o reparacion**. Puede elegir cualquier destino existente, aunque no coincida con el tipo indicado por el ayudante. Se usan los datos de la obra elegida y se conserva el mismo fichaje, su fecha, ayudante y pago. **Sin vincular** retira la asignacion sin borrar el dia ni su pago. El filtro **Pendientes de vincular** incluye todos los registros sin destino, aunque el ayudante haya indicado un tipo.
+En **Mi control -> Ayudantes**, selecciona **Editar** y elige **Vincular a presupuesto, faena o reparacion**. Puede elegir cualquier destino existente, aunque no coincida con el tipo indicado por el ayudante. Se usan los datos de la obra elegida y se conserva el mismo fichaje, su fecha, ayudante y pago. **Sin vincular** retira la asignacion sin borrar el dia ni su pago. El filtro **Pendiente de vincular** incluye todos los registros sin destino, aunque el ayudante haya indicado un tipo.
 
 En el escritorio, actualiza los datos de la app y utiliza **Guardar vinculacion** en el control de ayudantes para elegir el presupuesto o faena. **Verificar e ingresar** no asigna automaticamente los fichajes sin destino por coincidencias de nombre. El ayudante puede corregir los datos manuales mientras no esten vinculados; despues, las correcciones del destino debe hacerlas el administrador. **Nuevo dia / cancelar edicion** permite salir de una correccion y registrar otra jornada.
 
