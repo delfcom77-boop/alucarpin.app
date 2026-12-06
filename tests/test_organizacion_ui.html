@@ -18,8 +18,8 @@
       };
       const tablas = {
         '/faenas': [
-          { id: 1, cliente: 'Cliente A', obra: 'Obra A', precio: 150 },
-          { id: 2, cliente: 'Cliente B', obra: 'Obra B', precio: 250 },
+          { id: 1, cliente: 'Cliente A', obra: 'Obra A', precio: 150, importe_total_obra: 150, importe_cobrado: 0, pendiente_cobro: 150 },
+          { id: 2, cliente: 'Cliente B', obra: 'Obra B', precio: 250, importe_total_obra: 250, importe_cobrado: 250, pendiente_cobro: 0 },
         ],
         '/presupuestos': [{ id: 7, cliente: 'Cliente P', num_presupuesto: 'P-7', bruto: 100, iva: 21, total_iva: 21, presupuesto_iva: 121, presupuesto_final: 130, efectivo: 9, estado: 'Aceptado' }],
         '/ayudantes': [{ id: 1, nombre: 'Ayudante prueba' }],
@@ -44,7 +44,13 @@
         const base = '/' + ruta.split('/')[1];
         const id = Number(ruta.split('/')[2]);
         let datos = tablas[ruta] || [];
-        if (metodo === 'POST' && tablas[base]) {
+        if (metodo === 'POST' && /^\/faenas\/\d+\/cobros$/.test(ruta)) {
+          const faena = tablas['/faenas'].find(item => item.id === id);
+          const cobro = JSON.parse(opciones.body);
+          faena.importe_cobrado += cobro.importe_iva + cobro.importe_b;
+          faena.pendiente_cobro = 0;
+          datos = { pago: cobro };
+        } else if (metodo === 'POST' && tablas[base]) {
           const nuevo = { id: siguiente++, ...JSON.parse(opciones.body) };
           tablas[base].push(nuevo);
           datos = { ...nuevo, usuario: 'prueba', password_inicial: 'solo-prueba' };
@@ -69,8 +75,10 @@
         throw new Error('Tiempo agotado');
       };
       const cargar = async nombre => {
-        const html = (await fetch('../app_web/' + nombre).then(r => r.text()))
-          .replaceAll('/app/', '/app_web/').replace('<script src="/app_web/pwa.js"><\/script>', '');
+        const html = (await fetch('../app_web/' + nombre, { cache: 'no-store' }).then(r => r.text()))
+          .replaceAll('/app/', '/app_web/')
+          .replace('src="/app_web/gestion_trabajos.js"', `src="/app_web/gestion_trabajos.js?prueba=${Date.now()}"`)
+          .replace('<script src="/app_web/pwa.js"><\/script>', '');
         const listo = new Promise(resolve => marco.onload = resolve);
         marco.srcdoc = html.replace('<head>', `<head><script>(${preparar.toString()})();<\/script>`);
         await listo;
@@ -139,16 +147,40 @@
       await ir('presupuestos'); await ir('faenas');
       comprobar(d.querySelector('#faena-cliente').value === 'Borrador', 'Pierde el formulario al cambiar de apartado');
       d.querySelector('#faena-obra').value = 'Obra creada';
+      d.querySelector('#faena-importe-acordado').value = '325';
       const formulario = d.querySelector('#formulario-faena');
       formulario.requestSubmit(); formulario.requestSubmit();
       await esperar(() => d.querySelector('#mensaje-faena').textContent.includes('creada correctamente'));
       comprobar(w.solicitudes.filter(s => s.metodo === 'POST' && s.url === '/faenas').length === 1, 'Duplica el alta');
+      const altaFaena = w.solicitudes.find(s => s.metodo === 'POST' && s.url === '/faenas');
+      comprobar(altaFaena.datos.importe_acordado === 325
+        && !w.solicitudes.some(s => s.url.endsWith('/cobros')),
+      'Guardar el importe acordado registra un cobro automaticamente');
       comprobar(!w.solicitudes.some(s => s.metodo !== 'GET' && s.url.includes('jornada')), 'Crear una obra registra un dia');
       d.querySelector('#lista-faenas .editar-faena').click();
       d.querySelector('#faena-obra').value = 'Obra modificada';
       formulario.requestSubmit();
       await esperar(() => d.querySelector('#mensaje-faena').textContent.includes('actualizada'));
       comprobar(w.solicitudes.some(s => s.metodo === 'PATCH' && s.url === '/faenas/1' && s.datos.obra === 'Obra modificada'), 'No edita la faena');
+      d.querySelector('#lista-faenas .registrar-cobro-faena').click();
+      comprobar(d.querySelector('#dialogo-cobro-faena').open
+        && d.querySelector('#cobro-faena-iva').value === '150.00',
+      'No presenta el saldo pendiente en el formulario de cobro');
+      d.querySelector('#cobro-faena-iva').value = '100';
+      d.querySelector('#cobro-faena-efectivo').value = '40';
+      d.querySelector('#formulario-cobro-faena').requestSubmit();
+      await esperar(() => d.querySelector('#mensaje-cobro-faena').textContent.includes('deben sumar'));
+      comprobar(!w.solicitudes.some(s => s.url === '/faenas/1/cobros'),
+        'Envía un cobro que no coincide con el saldo pendiente');
+      d.querySelector('#cobro-faena-efectivo').value = '50';
+      d.querySelector('#formulario-cobro-faena').requestSubmit();
+      await esperar(() => w.solicitudes.some(s => s.metodo === 'POST' && s.url === '/faenas/1/cobros')
+        && d.querySelector('#dialogo-cobro-faena').open === false);
+      const cobroFaena = w.solicitudes.find(s => s.metodo === 'POST' && s.url === '/faenas/1/cobros');
+      comprobar(cobroFaena.datos.importe_iva === 100 && cobroFaena.datos.importe_b === 50
+        && d.querySelector('#dialogo-cobro-faena').open === false,
+      'No registra el cobro con desglose IVA/efectivo');
+      await esperar(() => d.querySelector('#lista-faenas tr').textContent.includes('0.00 €'));
       d.querySelector('#lista-faenas .borrar-faena').click();
       await esperar(() => d.querySelector('#mensaje-faena').textContent.includes('borrada'));
       comprobar(!d.querySelector('#lista-faenas').textContent.includes('Cliente A'), 'No refresca tras borrar');

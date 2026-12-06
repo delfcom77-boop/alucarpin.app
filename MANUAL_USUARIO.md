@@ -134,11 +134,21 @@ obra y la parte de terceros se muestran por separado; esa parte no genera deuda
 pendiente. Los costes adicionales se registran aparte, sin marcarlos pagados
 hasta que se realice el pago.
 
+En **Mi control -> Faenas a terceros**, el campo **Importe total acordado**
+guarda el precio completo de la obra. Dejarlo vacio conserva el calculo anterior;
+guardar o editar el importe no lo marca como cobrado. La lista muestra el total,
+lo cobrado por ti, lo recibido por terceros y tu saldo pendiente.
+**Registrar cobro** permite liquidar el saldo pendiente completo indicando fecha,
+forma de pago y los importes con IVA y en efectivo; ambos deben sumar el
+pendiente. El cobro queda guardado como movimiento en
+`pagos_faenas` y actualiza los avisos. El beneficiario se deja vacio para un
+cobro propio o se indica si lo recibio otro autonomo. La app web no registra
+cobros parciales desde esta pantalla.
+
 En el programa del ordenador, **Faenas > Total acordado (IVA incluido,
-opcional)** guarda el precio completo de una obra sin modificar el precio
-diario ni los dias trabajados. En la app ese importe se utiliza para el total,
-el pendiente y los avisos de cobro. No crea ingresos: los cobros se registran por
-separado en Contabilidad. Dejar el campo vacio conserva el funcionamiento anterior.
+opcional)** guarda el precio completo sin modificar el precio diario ni los dias
+trabajados. Ese importe tambien se utiliza para el total, el pendiente y los
+avisos de cobro.
 
 ### Listados compactos de Mi control
 
@@ -184,6 +194,8 @@ Render puede tardar unos segundos en despertar si llevaba tiempo sin usarse. Est
 En **Gestion de Faenas** puedes:
 
 - Crear una faena rellenando cliente, obra, fecha, ubicacion, poblacion, precio y ayudantes.
+- Indicar opcionalmente el importe total acordado, sin generar un cobro al guardar.
+- Consultar total, cobrado, pendiente y estado de cada faena; registrar desde **Registrar cobro** el saldo pendiente completo, con desglose con IVA y en efectivo.
 - Pulsar **Editar** para cargar una faena en el formulario.
 - Pulsar **Cancelar edicion** para volver al formulario vacio sin guardar cambios.
 - Pulsar **Borrar** para eliminar una faena despues de confirmar.

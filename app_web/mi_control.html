@@ -164,7 +164,7 @@
     </section>
     <section>
       <h2>Mis trabajos</h2>
-      <p>En faenas con un total acordado, ese importe incluye el IVA y no cambia al registrar días. Se modifica desde Faenas en el programa del ordenador; los cobros se registran por separado en Ingresos.</p>
+      <p>En faenas con un total acordado, ese importe incluye el IVA y no cambia al registrar días. Se modifica en Faenas a terceros; Registrar cobro guarda el saldo completo como movimiento, con desglose con IVA y en efectivo.</p>
       <p>Si parte del presupuesto pertenece a otro autónomo, el importe y los cobros del listado muestran solo tu parte. En «Ver ficha» puedes consultar el total global y los cobros ajenos, excluidos de tus ingresos.</p>
       <p>La ejecución y el cobro son independientes. Los cobros de faenas se calculan con sus pagos registrados y sincronizados; los presupuestos solo generan recordatorios cuando están aceptados. Terminar una obra no registra un cobro.</p>
       <div class="fila">
@@ -287,6 +287,8 @@
           <label>Población <input id="faena-poblacion"></label>
           <label>Precio (€) <input id="faena-precio" type="number" min="0" step="0.01" value="0"></label>
         </div>
+        <label>Importe total acordado (IVA incluido, €) <input id="faena-importe-acordado" type="number" min="0" step="0.01" placeholder="Opcional"></label>
+        <p>Dejarlo vacío conserva el cálculo anterior. Indicar un importe no lo marca como cobrado.</p>
         <label>Ayudantes <input id="faena-ayudantes" placeholder="Sí/No"></label>
         <button type="submit" id="btn-faena-submit">Crear faena</button>
         <button type="button" id="btn-faena-cancelar" hidden>Cancelar edición</button>
@@ -298,14 +300,34 @@
       <div class="lista-general">
         <table>
           <thead>
-            <tr><th>Cliente</th><th>Obra</th><th>Fecha</th><th>Ubicación</th><th>Población</th><th>Precio</th><th>Ayudantes</th><th>Acciones</th></tr>
+            <tr><th>Cliente</th><th>Obra</th><th>Fecha</th><th>Ubicación</th><th>Población</th><th>Total</th><th>Cobrado por ti</th><th>Cobrado por terceros</th><th>Pendiente</th><th>Estado</th><th>Ayudantes</th><th>Acciones</th></tr>
           </thead>
           <tbody id="lista-faenas">
-            <tr><td colspan="8">Cargando...</td></tr>
+            <tr><td colspan="12">Cargando...</td></tr>
           </tbody>
         </table>
       </div>
     </section>
+    <dialog id="dialogo-cobro-faena">
+      <form id="formulario-cobro-faena">
+        <h2>Registrar cobro total</h2>
+        <input id="cobro-faena-id" type="hidden">
+        <input id="cobro-faena-saldo" type="hidden">
+        <p id="cobro-faena-contexto"></p>
+        <p>Los importes con IVA y en efectivo deben sumar el saldo pendiente. Deja el beneficiario vacío si el cobro es tuyo.</p>
+        <div class="fila">
+          <label>Fecha del cobro <input id="cobro-faena-fecha" type="date" required></label>
+          <label>Forma de pago <select id="cobro-faena-forma"><option>Transferencia</option><option>Efectivo</option><option>Tarjeta</option><option>Otro</option></select></label>
+        </div>
+        <div class="fila">
+          <label>Importe con IVA (€) <input id="cobro-faena-iva" type="number" min="0" step="0.01" required></label>
+          <label>Importe en efectivo (€) <input id="cobro-faena-efectivo" type="number" min="0" step="0.01" value="0" required></label>
+        </div>
+        <label>Beneficiario (opcional) <input id="cobro-faena-beneficiario"></label>
+        <p id="mensaje-cobro-faena" class="mensaje" role="status" aria-live="polite"></p>
+        <div class="acciones"><button type="button" id="cancelar-cobro-faena">Cancelar</button><button type="submit">Registrar cobro</button></div>
+      </form>
+    </dialog>
     <section id="apartado-presupuestos" data-gestion="presupuestos" hidden>
       <h2>Gestión de Presupuestos</h2>
       <form id="formulario-presupuesto">

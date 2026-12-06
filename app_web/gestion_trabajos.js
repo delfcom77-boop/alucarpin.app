@@ -178,17 +178,46 @@
       mensajeGastos.className = 'mensaje error';
     })));
     // === CRUD FAENAS ===
+    const importeEnEuros = importe => `${Number(importe || 0).toFixed(2)} €`;
     async function cargarFaenasLista() {
       const respuesta = await apiFetch('/faenas');
       if (!respuesta.ok) throw new Error('No se pudieron cargar las faenas.');
       const lista = await respuesta.json();
       const cuerpo = document.querySelector('#lista-faenas');
       cuerpo.textContent = '';
-      if (!lista.length) { cuerpo.innerHTML = '<tr><td colspan="8">No hay faenas registradas.</td></tr>'; return; }
+      if (!lista.length) { cuerpo.innerHTML = '<tr><td colspan="12">No hay faenas registradas.</td></tr>'; return; }
       lista.forEach(faena => {
         const fila = document.createElement('tr');
-        fila.innerHTML = `<td>${faena.cliente}</td><td>${faena.obra || '-'}</td><td>${faena.fecha || '-'}</td><td>${faena.ubicacion || '-'}</td><td>${faena.poblacion || '-'}</td><td>${Number(faena.precio || 0).toFixed(2)} €</td><td>${faena.ayudantes || '-'}</td><td class="acciones"><button type="button" class="editar-faena">Editar</button><button type="button" class="borrar-faena">Borrar</button></td>`;
-        fila.querySelector('.editar-faena').onclick = () => {
+        const total = Number(faena.importe_total_obra || 0);
+        const cobrado = Number(faena.importe_cobrado || 0);
+        const cobradoTerceros = Number(faena.parte_terceros || 0);
+        const pendiente = Number(faena.pendiente_cobro || 0);
+        const estado = total <= 0 ? 'Sin importe' : pendiente <= 0 ? 'Cobrado' : 'Pendiente';
+        const agregarCelda = texto => {
+          const celda = document.createElement('td');
+          celda.textContent = texto || '-';
+          fila.appendChild(celda);
+        };
+        [
+          faena.cliente,
+          faena.obra,
+          faena.fecha,
+          faena.ubicacion,
+          faena.poblacion,
+          importeEnEuros(total),
+          importeEnEuros(cobrado),
+          importeEnEuros(cobradoTerceros),
+          importeEnEuros(pendiente),
+          estado,
+          faena.ayudantes,
+        ].forEach(agregarCelda);
+        const acciones = document.createElement('td');
+        acciones.className = 'acciones';
+        const editar = document.createElement('button');
+        editar.type = 'button';
+        editar.className = 'editar-faena';
+        editar.textContent = 'Editar';
+        editar.onclick = () => {
           document.querySelector('#faena-id').value = faena.id;
           document.querySelector('#faena-cliente').value = faena.cliente;
           document.querySelector('#faena-obra').value = faena.obra || '';
@@ -196,12 +225,17 @@
           document.querySelector('#faena-ubicacion').value = faena.ubicacion || '';
           document.querySelector('#faena-poblacion').value = faena.poblacion || '';
           document.querySelector('#faena-precio').value = faena.precio || 0;
+          document.querySelector('#faena-importe-acordado').value = faena.importe_acordado ?? '';
           document.querySelector('#faena-ayudantes').value = faena.ayudantes || '';
           document.querySelector('#btn-faena-submit').textContent = 'Actualizar faena';
           document.querySelector('#btn-faena-cancelar').hidden = false;
           window.scrollTo(0, document.querySelector('#formulario-faena').offsetTop - 100);
         };
-        fila.querySelector('.borrar-faena').onclick = AlucarpinPanel.accion('#mensaje-faena', async () => {
+        const borrar = document.createElement('button');
+        borrar.type = 'button';
+        borrar.className = 'borrar-faena';
+        borrar.textContent = 'Borrar';
+        borrar.onclick = AlucarpinPanel.accion('#mensaje-faena', async () => {
           if (!confirm(`¿Borrar la faena de ${faena.cliente}?`)) return;
           const borrada = await apiFetch(`/faenas/${faena.id}`, { method: 'DELETE' });
           if (!borrada.ok) { document.querySelector('#mensaje-faena').textContent = 'No se pudo borrar la faena.'; document.querySelector('#mensaje-faena').className = 'mensaje error'; return; }
@@ -209,6 +243,16 @@
           document.querySelector('#mensaje-faena').textContent = 'Faena borrada correctamente.';
           document.querySelector('#mensaje-faena').className = 'mensaje exito';
         });
+        acciones.append(editar, borrar);
+        if (pendiente > 0) {
+          const cobrar = document.createElement('button');
+          cobrar.type = 'button';
+          cobrar.className = 'registrar-cobro-faena';
+          cobrar.textContent = 'Registrar cobro';
+          cobrar.onclick = () => abrirDialogoCobroFaena(faena);
+          acciones.appendChild(cobrar);
+        }
+        fila.appendChild(acciones);
         cuerpo.appendChild(fila);
       });
       filtrarTabla('#filtro-faenas', '#lista-faenas');
@@ -218,6 +262,73 @@
       if (Array.isArray(cuerpo?.detail)) return cuerpo.detail.map(error => error.msg).join('; ');
       return cuerpo?.detail || mensajePredeterminado;
     };
+    const abrirDialogoCobroFaena = faena => {
+      const dialogo = document.querySelector('#dialogo-cobro-faena');
+      const formulario = document.querySelector('#formulario-cobro-faena');
+      formulario.reset();
+      document.querySelector('#cobro-faena-id').value = faena.id;
+      document.querySelector('#cobro-faena-saldo').value = faena.pendiente_cobro;
+      document.querySelector('#cobro-faena-contexto').textContent =
+        `${faena.cliente} · ${faena.obra || 'Faena'} · Pendiente: ${importeEnEuros(faena.pendiente_cobro)}`;
+      const hoy = new Date();
+      document.querySelector('#cobro-faena-fecha').value =
+        `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+      document.querySelector('#cobro-faena-iva').value = Number(faena.pendiente_cobro).toFixed(2);
+      document.querySelector('#mensaje-cobro-faena').textContent = '';
+      dialogo.showModal();
+    };
+    document.querySelector('#cancelar-cobro-faena').onclick = () =>
+      document.querySelector('#dialogo-cobro-faena').close();
+    document.querySelector('#formulario-cobro-faena').addEventListener('submit', async event => {
+      event.preventDefault();
+      const formulario = event.currentTarget;
+      const boton = formulario.querySelector('[type="submit"]');
+      const mensaje = document.querySelector('#mensaje-cobro-faena');
+      const faenaId = document.querySelector('#cobro-faena-id').value;
+      const importeIva = Number(document.querySelector('#cobro-faena-iva').value);
+      const importeEfectivo = Number(document.querySelector('#cobro-faena-efectivo').value);
+      const saldo = Number(document.querySelector('#cobro-faena-saldo').value);
+      if (!Number.isFinite(importeIva) || !Number.isFinite(importeEfectivo)
+          || importeIva < 0 || importeEfectivo < 0
+          || Math.round((importeIva + importeEfectivo) * 100) !== Math.round(saldo * 100)) {
+        mensaje.textContent = 'Los importes con IVA y en efectivo deben sumar el saldo pendiente.';
+        mensaje.className = 'mensaje error';
+        return;
+      }
+      const datos = {
+        fecha: document.querySelector('#cobro-faena-fecha').value,
+        importe_iva: importeIva,
+        importe_b: importeEfectivo,
+        forma_pago: document.querySelector('#cobro-faena-forma').value,
+        beneficiario: document.querySelector('#cobro-faena-beneficiario').value.trim(),
+      };
+      boton.disabled = true;
+      mensaje.textContent = 'Registrando cobro...';
+      mensaje.className = 'mensaje';
+      try {
+        const respuesta = await apiFetch(`/faenas/${faenaId}/cobros`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(datos),
+        });
+        if (!respuesta.ok) throw new Error(await detalleErrorApi(respuesta, 'No se pudo registrar el cobro.'));
+        document.querySelector('#dialogo-cobro-faena').close();
+        const mensajeFaena = document.querySelector('#mensaje-faena');
+        mensajeFaena.textContent = 'Cobro registrado correctamente.';
+        mensajeFaena.className = 'mensaje exito';
+        try {
+          await cargarFaenasLista();
+        } catch (error) {
+          mensajeFaena.textContent = `Cobro registrado, pero no se pudo actualizar el listado: ${error.message}`;
+          mensajeFaena.className = 'mensaje error';
+        }
+      } catch (error) {
+        mensaje.textContent = error.message;
+        mensaje.className = 'mensaje error';
+      } finally {
+        boton.disabled = false;
+      }
+    });
     const filtrarTabla = (selectorFiltro, selectorCuerpo) => {
       const texto = document.querySelector(selectorFiltro).value.trim().toLocaleLowerCase();
       document.querySelectorAll(`${selectorCuerpo} tr`).forEach(fila => {
@@ -251,6 +362,8 @@
         ubicacion: document.querySelector('#faena-ubicacion').value || null,
         poblacion: document.querySelector('#faena-poblacion').value || null,
         precio: Number(document.querySelector('#faena-precio').value || 0),
+        importe_acordado: document.querySelector('#faena-importe-acordado').value === ''
+          ? null : Number(document.querySelector('#faena-importe-acordado').value),
         ayudantes: document.querySelector('#faena-ayudantes').value || null,
       };
       const msgFaena = document.querySelector('#mensaje-faena');

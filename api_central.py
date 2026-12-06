@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 import logging
 import os
 from pathlib import Path
@@ -242,6 +243,7 @@ class FaenaCreate(BaseModel):
     ubicacion: Optional[str] = None
     poblacion: Optional[str] = None
     precio: float = Field(default=0, ge=0)
+    importe_acordado: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     ayudantes: Optional[str] = None
 
 
@@ -252,7 +254,23 @@ class FaenaUpdate(BaseModel):
     ubicacion: Optional[str] = None
     poblacion: Optional[str] = None
     precio: Optional[float] = Field(default=None, ge=0)
+    importe_acordado: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     ayudantes: Optional[str] = None
+
+
+class FaenaCobroCreate(BaseModel):
+    fecha: date
+    importe_iva: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+    importe_b: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+    forma_pago: str = Field(default="Transferencia", min_length=1, max_length=80)
+    beneficiario: str = Field(default="", max_length=160)
+    observaciones: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def validar_importes(self):
+        if self.importe_iva + self.importe_b <= 0:
+            raise ValueError("El cobro debe tener un importe mayor que cero.")
+        return self
 
 
 class RemateCreate(BaseModel):
@@ -1706,14 +1724,20 @@ def listar_faenas(usuario=Depends(administrador)):
     try:
         with conexion() as db:
             filas = db.execute(
-                "SELECT id, cliente, obra, fecha, ubicacion, poblacion, precio, ayudantes "
+                "SELECT id, cliente, obra, fecha, ubicacion, poblacion, precio, "
+                "importe_acordado, ayudantes "
                 "FROM faenas ORDER BY fecha DESC, id DESC"
             ).fetchall()
+            estados = {
+                obra["origen_id"]: obra
+                for obra in consultar_estados_obras(db)
+                if obra["origen"] == "faena"
+            }
     except Exception as error:
         if "no such table" in str(error).lower() or "does not exist" in str(error).lower():
             return []
         raise HTTPException(status_code=503, detail="La tabla de faenas no está disponible") from error
-    return [dict(fila) for fila in filas]
+    return [{**dict(fila), **estados.get(fila["id"], {})} for fila in filas]
 
 
 @app.get("/jornadas-faenas")
@@ -1829,6 +1853,8 @@ def crear_faena(datos: FaenaCreate, usuario=Depends(administrador)):
     valores["cliente"] = valores["cliente"].strip()
     if not valores["cliente"]:
         raise HTTPException(status_code=400, detail="El cliente es obligatorio")
+    if valores["importe_acordado"] is not None:
+        valores["importe_acordado"] = float(valores["importe_acordado"])
     if valores.get("fecha"):
         valores["fecha"] = valores["fecha"].isoformat()
     columnas = ", ".join(valores.keys())
@@ -1938,6 +1964,8 @@ def modificar_faena(faena_id: int, datos: FaenaUpdate, usuario=Depends(administr
     cambios = datos.model_dump(exclude_unset=True)
     if not cambios:
         raise HTTPException(status_code=400, detail="No hay datos para modificar")
+    if cambios.get("importe_acordado") is not None:
+        cambios["importe_acordado"] = float(cambios["importe_acordado"])
     if "cliente" in cambios:
         cambios["cliente"] = (cambios["cliente"] or "").strip()
         if not cambios["cliente"]:
@@ -1957,6 +1985,57 @@ def modificar_faena(faena_id: int, datos: FaenaUpdate, usuario=Depends(administr
         )
         fila = db.execute("SELECT * FROM faenas WHERE id = ?", (faena_id,)).fetchone()
     return dict(fila)
+
+
+@app.post("/faenas/{faena_id}/cobros", status_code=201)
+def registrar_cobro_faena(
+    faena_id: int, datos: FaenaCobroCreate, usuario=Depends(administrador),
+):
+    with conexion() as db:
+        if not DATABASE_URL:
+            db.execute("BEGIN IMMEDIATE")
+        consulta_bloqueo = "SELECT id FROM faenas WHERE id = ?" + (
+            " FOR UPDATE" if DATABASE_URL else ""
+        )
+        if not db.execute(consulta_bloqueo, (faena_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Faena no encontrada.")
+        estado = next(
+            (obra for obra in consultar_estados_obras(db)
+             if obra["origen"] == "faena" and obra["origen_id"] == faena_id),
+            None,
+        )
+        if not estado:
+            raise HTTPException(status_code=404, detail="Faena no encontrada.")
+        pendiente = round(max(float(estado["pendiente_cobro"]), 0), 2)
+        total_cobro = datos.importe_iva + datos.importe_b
+        if pendiente <= 0:
+            raise HTTPException(status_code=409, detail="La faena no tiene saldo pendiente.")
+        if total_cobro != Decimal(str(pendiente)):
+            raise HTTPException(
+                status_code=400,
+                detail="Los importes con IVA y en efectivo deben sumar el saldo pendiente.",
+            )
+        pago = db.execute(
+            "INSERT INTO pagos_faenas "
+            "(faena_id, fecha, importe_iva, importe_b, forma_pago, observaciones, beneficiario) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *",
+            (
+                faena_id, datos.fecha.isoformat(), float(datos.importe_iva), float(datos.importe_b),
+                datos.forma_pago.strip(), datos.observaciones.strip(),
+                datos.beneficiario.strip(),
+            ),
+        ).fetchone()
+        estado_actualizado = next(
+            (obra for obra in consultar_estados_obras(db)
+             if obra["origen"] == "faena" and obra["origen_id"] == faena_id),
+            None,
+        )
+    return {
+        "pago": dict(pago),
+        "importe_cobrado": estado_actualizado["importe_cobrado"],
+        "pendiente_cobro": estado_actualizado["pendiente_cobro"],
+        "estado_cobro": estado_actualizado["estado_cobro"],
+    }
 
 
 @app.delete("/faenas/{faena_id}")

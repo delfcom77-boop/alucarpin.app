@@ -76,6 +76,12 @@ curl -H "Authorization: Bearer TOKEN" \
     "ubicacion": "Calle Principal 5",
     "poblacion": "Barcelona",
     "precio": 500.00,
+    "importe_acordado": 650.00,
+    "importe_total_obra": 650.00,
+    "importe_cobrado": 200.00,
+    "parte_terceros": 0.00,
+    "pendiente_cobro": 450.00,
+    "estado_cobro": "No cobrado",
     "ayudantes": "Sí"
   },
   {
@@ -86,6 +92,12 @@ curl -H "Authorization: Bearer TOKEN" \
     "ubicacion": "Centro comercial",
     "poblacion": "Terrassa",
     "precio": 1200.00,
+    "importe_acordado": null,
+    "importe_total_obra": 1200.00,
+    "importe_cobrado": 0.00,
+    "parte_terceros": 0.00,
+    "pendiente_cobro": 1200.00,
+    "estado_cobro": "No cobrado",
     "ayudantes": "Sí"
   }
 ]
@@ -107,6 +119,7 @@ Crear nueva faena.
   "ubicacion": "Dirección completa",
   "poblacion": "Población",
   "precio": 750.50,
+  "importe_acordado": 900.00,
   "ayudantes": "Sí"
 }
 ```
@@ -118,6 +131,7 @@ Crear nueva faena.
 - `ubicacion` (string, opcional): Dirección
 - `poblacion` (string, opcional): Municipio
 - `precio` (float, ≥0, opcional): Precio en €
+- `importe_acordado` (número, opcional o null): Total acordado con IVA incluido, máximo dos decimales. No registra cobros.
 - `ayudantes` (string, opcional): Sí/No
 
 **Ejemplo:**
@@ -132,6 +146,7 @@ curl -X POST \
     "ubicacion": "Calle 1",
     "poblacion": "Barcelona",
     "precio": 500,
+    "importe_acordado": 900,
     "ayudantes": "Sí"
   }' \
   https://alucarpin-app.onrender.com/faenas
@@ -147,6 +162,7 @@ curl -X POST \
   "ubicacion": "Calle 1",
   "poblacion": "Barcelona",
   "precio": 500.00,
+  "importe_acordado": 900.00,
   "ayudantes": "Sí"
 }
 ```
@@ -172,6 +188,7 @@ Solo los campos a actualizar:
 ```json
 {
   "precio": 600.00,
+  "importe_acordado": 900.00,
   "estado": "En progreso"
 }
 ```
@@ -181,7 +198,7 @@ Solo los campos a actualizar:
 curl -X PATCH \
   -H "Authorization: Bearer TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"precio": 600.00}' \
+  -d '{"precio": 600.00, "importe_acordado": 900.00}' \
   https://alucarpin-app.onrender.com/faenas/15
 ```
 
@@ -195,6 +212,7 @@ curl -X PATCH \
   "ubicacion": "Calle 1",
   "poblacion": "Barcelona",
   "precio": 600.00,
+  "importe_acordado": 900.00,
   "ayudantes": "Sí"
 }
 ```
@@ -203,6 +221,47 @@ curl -X PATCH \
 ```json
 {
   "detail": "Faena no encontrada"
+}
+```
+
+---
+
+### POST /faenas/{id}/cobros
+Registrar el cobro total del saldo pendiente actual como un movimiento real en `pagos_faenas`.
+
+**Autenticación:** Requerida (admin)
+
+**Body (application/json):**
+```json
+{
+  "fecha": "2026-11-03",
+  "importe_iva": 400.00,
+  "importe_b": 50.00,
+  "forma_pago": "Transferencia",
+  "beneficiario": ""
+}
+```
+
+Los importes deben tener como máximo dos decimales, ser no negativos y sumar
+exactamente el saldo pendiente. `observaciones` es opcional. Responde 201 con el
+movimiento y el saldo actualizado; 400 si la suma no coincide, 404 si no existe
+la faena y 409 si ya no tiene saldo pendiente. Guardar o editar
+`importe_acordado` no crea por sí mismo un cobro.
+
+```json
+{
+  "pago": {
+    "id": 8,
+    "faena_id": 15,
+    "fecha": "2026-11-03",
+    "importe_iva": 400.00,
+    "importe_b": 50.00,
+    "forma_pago": "Transferencia",
+    "beneficiario": ""
+  },
+  "importe_cobrado": 450.00,
+  "pendiente_cobro": 0.00,
+  "estado_cobro": "Cobrado"
 }
 ```
 

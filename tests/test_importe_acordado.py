@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -107,3 +108,44 @@ class ImporteAcordadoTests(unittest.TestCase):
             self.assertFalse(resumen["cobros"])
             self.assertEqual(resumen["periodo"]["cobros_recibidos"], 10260)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM pagos_faenas").fetchone()[0], 5)
+
+    def test_registrar_cobro_total_crea_movimiento_y_liquida_saldo(self):
+        datos = api.FaenaCobroCreate(
+            fecha=date(2026, 10, 25), importe_iva=Decimal("1000.00"),
+            importe_b=Decimal("260.00"), forma_pago="Transferencia",
+        )
+        with self.assertRaises(api.HTTPException) as error:
+            api.registrar_cobro_faena(25, api.FaenaCobroCreate(
+                fecha=date(2026, 10, 25), importe_iva=Decimal("1000.00"),
+                importe_b=Decimal("259.99"),
+            ), {})
+        self.assertEqual(error.exception.status_code, 400)
+        with self.conexion() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pagos_faenas").fetchone()[0], 4)
+
+        respuesta = api.registrar_cobro_faena(25, datos, {})
+        self.assertEqual(respuesta["pendiente_cobro"], 0)
+        self.assertEqual(respuesta["estado_cobro"], "Cobrado")
+        self.assertEqual(respuesta["pago"]["importe_iva"], 1000)
+        self.assertEqual(respuesta["pago"]["importe_b"], 260)
+        with self.conexion() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pagos_faenas").fetchone()[0], 5)
+        with self.assertRaises(api.HTTPException) as error:
+            api.registrar_cobro_faena(25, datos, {})
+        self.assertEqual(error.exception.status_code, 409)
+
+    def test_cobro_rechaza_importes_con_mas_de_dos_decimales(self):
+        with self.assertRaises(ValueError):
+            api.FaenaCobroCreate(
+                fecha=date(2026, 10, 25), importe_iva=Decimal("1.001"),
+            )
+
+    def test_guardar_importe_acordado_no_crea_cobro(self):
+        faena = api.crear_faena(api.FaenaCreate(
+            cliente="Nueva", obra="Trabajo", importe_acordado=Decimal("300.00"),
+        ), {})
+        self.assertEqual(faena["importe_acordado"], 300)
+        nueva = next(f for f in api.listar_faenas({}) if f["id"] == faena["id"])
+        self.assertEqual(nueva["pendiente_cobro"], 300)
+        with self.conexion() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pagos_faenas").fetchone()[0], 4)
