@@ -100,6 +100,7 @@
     <nav><a href="/app/inicio.html">Volver al menú</a></nav>
     <nav class="gestion-atajos" aria-label="Apartados de Mi control">
       <a href="#trabajos">Mis trabajos y días</a>
+      <a href="#ayudantes">Ayudantes</a>
       <a href="#faenas">Faenas a terceros</a>
       <a href="#presupuestos">Presupuestos</a>
       <a href="#gastos">Gastos</a>
@@ -192,6 +193,48 @@
     </dialog>
     </div>
     <div id="gestion-paneles">
+    <section id="apartado-ayudantes" data-gestion="ayudantes" hidden>
+      <h2>Control de ayudantes</h2>
+      <p>Registra ayudantes al guardar un trabajo y gestiona aquí sus fichajes y pagos. En el apartado Ayudantes solo se consultan y exportan.</p>
+      <div class="fila">
+        <label>Ayudante <select id="control-filtro-ayudante"><option value="">Todos</option></select></label>
+        <label>Tipo de trabajo <select id="control-filtro-tipo"><option value="">Todos</option><option value="faena">Faena a 3º</option><option value="presupuesto">Presupuesto Alucarpin</option><option value="reparacion">Reparación</option><option value="pendiente">Pendiente de vincular</option></select></label>
+      </div>
+      <div class="fila">
+        <label>Desde <input id="control-filtro-desde" type="date"></label>
+        <label>Hasta <input id="control-filtro-hasta" type="date"></label>
+      </div>
+      <button id="control-ayudantes-actualizar" type="button">Actualizar jornadas</button>
+      <p id="control-ayudantes-resumen" class="mensaje" role="status" aria-live="polite">Cargando jornadas...</p>
+      <div class="lista-general">
+        <table>
+          <thead><tr><th>Fecha</th><th>Ayudante</th><th>Tipo</th><th>Cliente</th><th>Obra</th><th>Importe</th><th>Pagado</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="control-lista-jornadas"><tr><td colspan="9">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+      <p id="control-ayudantes-mensaje" class="mensaje" role="status" aria-live="polite"></p>
+      <h3>Liquidaciones</h3>
+      <p>Las liquidaciones registran pagos agrupados por periodo. También se gestionan solo desde Mi control.</p>
+      <form id="control-formulario-liquidacion">
+        <div class="fila">
+          <label>Ayudante <select id="control-liquidacion-ayudante" required></select></label>
+          <label>Desde <input id="control-liquidacion-desde" type="date" required></label>
+        </div>
+        <div class="fila">
+          <label>Hasta <input id="control-liquidacion-hasta" type="date" required></label>
+          <label>Precio por día (€) <input id="control-liquidacion-precio" type="number" min="0" step="0.01" value="50" required></label>
+        </div>
+        <label>Importe pagado (€) <input id="control-liquidacion-pagado" type="number" min="0" step="0.01" value="0" required></label>
+        <button type="submit">Guardar liquidación</button>
+        <p id="control-liquidacion-mensaje" class="mensaje" role="status" aria-live="polite"></p>
+      </form>
+      <div class="lista-general">
+        <table>
+          <thead><tr><th>Ayudante</th><th>Periodo</th><th>Días</th><th>Total</th><th>Pagado</th><th>Pendiente</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="control-lista-liquidaciones"><tr><td colspan="8">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
     <section id="apartado-gastos" data-gestion="gastos" hidden>
       <h2>Gastos registrados</h2>
       <h3>Jornadas, compras y otros gastos</h3>
@@ -294,6 +337,42 @@
       </div>
     </section>
     </div>
+    <dialog id="control-dialogo-edicion-fichaje">
+      <form id="control-formulario-edicion-fichaje">
+        <h2>Modificar jornada de ayudante</h2>
+        <input id="control-fichaje-id" type="hidden">
+        <div class="fila">
+          <label>Fecha <input id="control-fichaje-fecha" type="date" required></label>
+          <label>Tipo declarado <select id="control-fichaje-tipo" required><option value="pendiente">Sin indicar</option><option value="faena">Faena a 3º</option><option value="presupuesto">Presupuesto Alucarpin</option><option value="reparacion">Reparación</option></select></label>
+        </div>
+        <div class="fila">
+          <label>Cliente <input id="control-fichaje-cliente" required></label>
+          <label>Obra <input id="control-fichaje-obra" required></label>
+        </div>
+        <div class="fila">
+          <label>Ubicación <input id="control-fichaje-ubicacion"></label>
+          <label>Población <input id="control-fichaje-poblacion"></label>
+        </div>
+        <label>Vincular a presupuesto, faena o reparación <select id="control-fichaje-destino"><option value="">Sin vincular</option></select></label>
+        <p>Al vincular, se conservan el día y el pago; se usan los datos del trabajo elegido.</p>
+        <p id="control-edicion-fichaje-mensaje" class="mensaje" role="status" aria-live="polite"></p>
+        <div class="acciones"><button type="button" id="control-cancelar-edicion-fichaje">Cancelar</button><button type="submit">Guardar cambios</button></div>
+      </form>
+    </dialog>
+    <dialog id="control-dialogo-pago-ayudante">
+      <form id="control-formulario-pago-ayudante">
+        <h2>Pago de jornada</h2>
+        <input id="control-pago-fichaje-id" type="hidden">
+        <p id="control-pago-contexto"></p>
+        <div class="fila">
+          <label>Importe acordado (€) <input id="control-pago-importe" type="number" min="0" step="0.01" required></label>
+          <label>Importe pagado (€) <input id="control-pago-pagado" type="number" min="0" step="0.01" required></label>
+        </div>
+        <label>Forma de pago <select id="control-pago-forma"><option>Efectivo</option><option>Transferencia</option></select></label>
+        <p id="control-pago-mensaje" class="mensaje" role="status" aria-live="polite"></p>
+        <div class="acciones"><button type="button" id="control-cancelar-pago-ayudante">Cancelar</button><button type="submit">Guardar pago</button></div>
+      </form>
+    </dialog>
   </main>
   <script src="/app/catalogo.js"></script>
   <script src="/app/exportar.js"></script>
@@ -997,6 +1076,7 @@
   </script>
   <script src="/app/costes_dia.js"></script>
   <script src="/app/panel_comun.js"></script>
+  <script src="/app/ayudantes_control.js"></script>
   <script src="/app/gestion_trabajos.js"></script>
 </body>
 </html>

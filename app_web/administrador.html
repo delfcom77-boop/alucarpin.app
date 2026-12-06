@@ -16,15 +16,16 @@
     <section data-contenido="pagos" hidden><h2>Estado de pagos</h2><div class="estado-grid"><button class="estado-dato estado-pagado" data-filtro-estado="Pagado" type="button">Pagado<strong id="contador-pagado">0</strong></button><button class="estado-dato estado-parcial" data-filtro-estado="Parcial" type="button">Parcial<strong id="contador-parcial">0</strong></button><button class="estado-dato estado-pendiente" data-filtro-estado="No pagado" type="button">Pendiente<strong id="contador-pendiente">0</strong></button><button class="estado-dato estado-parcial" data-filtro-estado="Revisar" type="button">Revisión necesaria<strong id="contador-revision">0</strong></button><button class="estado-dato estado-total" data-filtro-estado="Todos" type="button">Total jornadas<strong id="contador-total">0</strong></button></div></section>
     <section><h2>Seleccionar ayudante</h2><div id="ayudantes" class="ayudantes">Cargando...</div></section>
     <nav class="menu-apartados" aria-label="Apartados de Ayudantes">
-          <button type="button" data-apartado="fichajes" aria-pressed="true" aria-controls="apartado-fichajes apartado-edicion">Fichajes</button>
+          <button type="button" data-apartado="fichajes" aria-pressed="true" aria-controls="apartado-fichajes">Fichajes</button>
           <button type="button" data-apartado="pagos" aria-pressed="false" aria-controls="apartado-pagos apartado-periodo">Pagos</button>
           <button type="button" data-apartado="liquidaciones" aria-pressed="false" aria-controls="apartado-liquidaciones apartado-crear-liquidacion">Liquidaciones</button>
     </nav>
-    <p id="contexto-ayudante" class="contexto-ayudante" role="status" aria-live="polite">Ayudante activo: todos. Selecciona uno para preparar sus pagos.</p>
+    <p id="contexto-ayudante" class="contexto-ayudante" role="status" aria-live="polite">Ayudante activo: todos. Selecciona uno para consultar sus jornadas y pagos.</p>
     <p id="mensaje-ayudantes" class="mensaje" role="status" aria-live="polite"></p>
+    <p>Este apartado es de consulta. Para registrar, corregir, validar o pagar jornadas, usa <a href="/app/mi_control.html#ayudantes">Mi control → Ayudantes</a>.</p>
     <section id="apartado-fichajes" data-contenido="fichajes">
       <h2>Jornadas de ayudantes</h2>
-      <p>Consulta cada fichaje o agrupa los días por faena.</p>
+      <p>Consulta cada fichaje o agrupa los días por faena. La gestión se realiza desde Mi control.</p>
       <div class="selector-vista" role="group" aria-label="Vista de jornadas">
         <button id="vista-detalle" type="button" aria-pressed="true" aria-controls="vista-listado">Detalle</button>
         <button id="vista-agrupada" type="button" aria-pressed="false" aria-controls="apartado-dias">Agrupar por faena</button>
@@ -42,9 +43,8 @@
       <button id="exportar-jornadas" type="button" data-exportar-listado="lista-general">Descargar fichajes filtrados (CSV)</button>
       <p id="listado-dias" class="mensaje" role="status" aria-live="polite">Cargando días trabajados...</p>
       <div id="vista-listado">
-        <p>Selecciona un fichaje para modificarlo, validarlo o borrarlo.</p>
         <div class="lista-general">
-          <table><thead><tr><th>Ayudante</th><th>Tipo</th><th>Día</th><th>Cliente</th><th>Obra</th><th>Ubicación</th><th>Población</th><th>Acciones</th></tr></thead><tbody id="lista-general"><tr><td colspan="8">Cargando...</td></tr></tbody></table>
+          <table><thead><tr><th>Ayudante</th><th>Tipo</th><th>Día</th><th>Cliente</th><th>Obra</th><th>Ubicación</th><th>Población</th><th>Gestión</th></tr></thead><tbody id="lista-general"><tr><td colspan="8">Cargando...</td></tr></tbody></table>
         </div>
       </div>
       <div id="apartado-dias" hidden>
@@ -53,30 +53,8 @@
       </div>
       <div id="mensaje-general" class="mensaje"></div>
     </section>
-    <section id="apartado-edicion" data-contenido="fichajes" hidden>
-      <h2>Modificar fichaje seleccionado</h2>
-      <form id="formulario-edicion">
-        <input id="editar-id" type="hidden">
-        <div class="fila">
-          <label>Día <input id="fecha-general" type="date" required></label>
-          <label>Tipo declarado <select id="tipo-general" required><option value="pendiente">Sin indicar</option><option value="faena">Faena a 3º</option><option value="presupuesto">Presupuesto Alucarpin</option><option value="reparacion">Reparación</option></select></label>
-        </div>
-        <div class="fila">
-          <label>Cliente <input id="cliente-general" required></label>
-          <label>Obra <input id="obra-general" required></label>
-        </div>
-        <div class="fila">
-          <label>Ubicación <input id="ubicacion-general"></label>
-          <label>Población <input id="poblacion-general"></label>
-        </div>
-        <label>Vincular a presupuesto, faena o reparación <select id="faena-general"><option value="">Sin vincular</option></select></label>
-        <p>Selecciona el destino correcto, aunque sea distinto del tipo declarado por el ayudante. Se conserva el mismo día y su pago; al vincularlo se usan los datos de la obra elegida.</p>
-        <button type="submit">Guardar modificación</button>
-        <button type="button" id="cancelar-edicion-fichaje">Cancelar edición</button>
-      </form>
-    </section>
     <section id="apartado-pagos" data-contenido="pagos" hidden>
-      <h2>Preparar pago por jornadas</h2>
+      <h2>Consulta de pagos por jornadas</h2>
       <p>Pagas los días que el ayudante trabaja contigo, aunque los abones juntos al final de la semana. Una jornada por ayudante y fecha, incluidos sábados y domingos, independientemente de la obra. El pago diario es la referencia; los gastos de las obras no se suman como otro pago. Solo varios pagos diarios en una misma fecha necesitan revisión. Los registros antiguos solo en Gastos se consultan allí.</p>
       <div class="fila">
         <label>Desde <input id="desde" type="date" required></label>
@@ -85,7 +63,7 @@
       <div class="lista-general">
         <table><thead><tr><th>Fecha</th><th>Faena / obra</th><th>Precio del día</th><th>Pagado</th><th>Forma</th><th>Estado</th></tr></thead><tbody id="jornadas-pago"><tr><td colspan="6">Selecciona un ayudante y un rango.</td></tr></tbody></table>
       </div>
-      <button id="guardar-pagos-jornadas" type="button">Guardar pagos del periodo</button>
+      <a href="/app/mi_control.html#ayudantes">Gestionar pagos desde Mi control</a>
       <div id="mensaje-pago-jornada" class="mensaje"></div>
       <div id="resumen" class="resumen" hidden>
         <div class="dato">Días<strong id="dias">0</strong></div>
@@ -101,31 +79,18 @@
         <label>Hasta <input id="liquidacion-hasta" type="date"></label>
       </div>
       <button type="button" data-exportar-listado="lista-liquidaciones">Descargar liquidaciones filtradas (CSV)</button>
-      <div class="lista-general"><table><thead><tr><th>Ayudante</th><th>Periodo</th><th>Días</th><th>Total</th><th>Pagado</th><th>Pendiente</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="lista-liquidaciones"><tr><td colspan="8">Cargando...</td></tr></tbody></table></div>
+      <div class="lista-general"><table><thead><tr><th>Ayudante</th><th>Periodo</th><th>Días</th><th>Total</th><th>Pagado</th><th>Pendiente</th><th>Estado</th><th>Gestión</th></tr></thead><tbody id="lista-liquidaciones"><tr><td colspan="8">Cargando...</td></tr></table></div>
       <div id="mensaje-liquidaciones" class="mensaje"></div>
     </section>
     <section id="apartado-crear-liquidacion" data-contenido="liquidaciones" hidden>
       <h2>Crear liquidación</h2>
-      <form id="formulario-liquidacion">
-        <div class="fila">
-          <label>Ayudante <select id="liquidacion-ayudante" required></select></label>
-          <label>Desde <input id="liquidacion-form-desde" type="date" required></label>
-        </div>
-        <div class="fila">
-          <label>Hasta <input id="liquidacion-form-hasta" type="date" required></label>
-          <label>Precio por día (€) <input id="liquidacion-precio" type="number" min="0" step="0.01" required></label>
-        </div>
-        <div class="fila"><label>Importe pagado (€) <input id="liquidacion-pagado" type="number" min="0" step="0.01" value="0" required></label><span></span></div>
-        <button type="submit">Guardar liquidación</button>
-        <div id="mensaje-liquidacion-form" class="mensaje"></div>
-      </form>
+      <p>Las liquidaciones se crean y modifican desde <a href="/app/mi_control.html#ayudantes">Mi control → Ayudantes</a>.</p>
     </section>
     <section id="apartado-periodo" data-contenido="pagos" hidden><h2>Fichajes del periodo</h2><div id="fichajes">Selecciona un ayudante y un rango de fechas.</div></section>
   </main>
   <script src="/app/panel_comun.js"></script>
   <script src="/app/exportar.js"></script>
   <script src="/app/jornadas.js"></script>
-  <script src="/app/catalogo.js"></script>
   <script>
     const api = '';
     function mostrarApartado(nombre) {
@@ -142,8 +107,7 @@
       document.body.dataset.apartado = activo.dataset.apartado;
       botones.forEach(boton => boton.setAttribute('aria-pressed', String(boton === activo)));
       document.querySelectorAll('[data-contenido]').forEach(seccion => {
-        seccion.hidden = seccion.dataset.contenido !== activo.dataset.apartado
-          || (seccion.id === 'apartado-edicion' && !document.querySelector('#editar-id').value);
+        seccion.hidden = seccion.dataset.contenido !== activo.dataset.apartado;
       });
     }
     document.querySelectorAll('.menu-apartados button').forEach(boton => {
@@ -154,32 +118,19 @@
     });
     window.addEventListener('hashchange', () => mostrarApartado(location.hash.slice(1)));
     mostrarApartado(location.hash.slice(1));
-    document.querySelector('#cancelar-edicion-fichaje').addEventListener('click', () => {
-      document.querySelector('#formulario-edicion').reset();
-      document.querySelector('#editar-id').value = '';
-      document.querySelectorAll('#lista-general tr.seleccionada').forEach(fila => fila.classList.remove('seleccionada'));
-      mostrarApartado('fichajes');
-      document.querySelector('#apartado-fichajes').scrollIntoView({ block: 'start' });
-    });
     const apiFetch = AlucarpinPanel.apiFetch;
     AlucarpinPanel.prepararTablas();
       const mostrarFecha = fecha => { const partes = String(fecha || '').split('-'); return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : fecha; };
-    const cerrarSesion = () => { localStorage.removeItem('alucarpin_token'); location.replace('/app/login.html'); };
     let ayudanteId = null;
-    let fichajePagoId = null;
     let jornadasPago = [];
     const contenedorAyudantes = document.querySelector('#ayudantes');
     const fichajes = document.querySelector('#fichajes');
     const mensaje = document.querySelector('#mensaje');
     AlucarpinPanel.prepararExportaciones();
       const mensajeGeneral = document.querySelector('#mensaje-general');
-      const faenaGeneral = document.querySelector('#faena-general');
     const liquidacionDesde = document.querySelector('#liquidacion-desde');
     const liquidacionHasta = document.querySelector('#liquidacion-hasta');
     const mensajeLiquidaciones = document.querySelector('#mensaje-liquidaciones');
-    const formularioLiquidacion = document.querySelector('#formulario-liquidacion');
-    const liquidacionAyudante = document.querySelector('#liquidacion-ayudante');
-    const mensajeLiquidacionForm = document.querySelector('#mensaje-liquidacion-form');
 
         async function cargarListadoGeneral() {
           const respuestaAyudantes = await apiFetch(`${api}/ayudantes`);
@@ -395,77 +346,15 @@
               fila.appendChild(celda);
             });
             const acciones = document.createElement('td');
-            acciones.className = 'acciones';
-            acciones.innerHTML = `<button type="button">Modificar</button><button type="button" class="validar" ${fichaje.estado_revision === 'Validado' ? 'disabled' : ''}>${fichaje.estado_revision === 'Validado' ? 'Validado' : 'Validar'}</button><button type="button" class="borrar">Borrar</button>`;
+            const gestionar = document.createElement('a');
+            gestionar.href = '/app/mi_control.html#ayudantes';
+            gestionar.textContent = 'Gestionar en Mi control';
+            acciones.appendChild(gestionar);
             fila.appendChild(acciones);
-            fila.onclick = () => seleccionarFichajeGeneral(fichaje, fila);
-            fila.querySelector('.acciones button:first-child').onclick = event => { event.stopPropagation(); seleccionarFichajeGeneral(fichaje, fila); };
-            fila.querySelector('.validar').onclick = async event => { event.stopPropagation(); await validarFichaje(fichaje); };
-            fila.querySelector('.borrar').onclick = async event => { event.stopPropagation(); await borrarFichaje(fichaje); };
             cuerpo.appendChild(fila);
           });
         }
 
-        async function validarFichaje(fichaje) {
-          const respuesta = await apiFetch(`${api}/fichajes/${fichaje.id}/validacion`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ estado: 'Validado' }),
-          });
-          if (!respuesta.ok) {
-            const resultado = await respuesta.json().catch(() => ({}));
-            mensajeGeneral.textContent = resultado.detail || 'No se pudo validar el trabajo.';
-            mensajeGeneral.className = 'mensaje error';
-            return;
-          }
-          mensajeGeneral.textContent = 'Trabajo validado correctamente.';
-          mensajeGeneral.className = 'mensaje exito';
-          await cargarListadoGeneral();
-        }
-
-        function seleccionarFichajeGeneral(fichaje, fila) {
-          if (!catalogoVinculacionCargado) {
-            mensajeGeneral.textContent = 'No se han cargado los destinos. Espera o actualiza la página.';
-            mensajeGeneral.className = 'mensaje error';
-            return;
-          }
-          marcarAyudante(fichaje.ayudante_id);
-          document.querySelectorAll('#lista-general tr').forEach(item => item.classList.remove('seleccionada'));
-          fila.classList.add('seleccionada');
-          document.querySelector('#tipo-general').value = fichaje.tipo_destino || 'faena';
-          document.querySelector('#cliente-general').value = fichaje.cliente || '';
-          document.querySelector('#obra-general').value = fichaje.obra || '';
-          document.querySelector('#ubicacion-general').value = fichaje.ubicacion || '';
-          document.querySelector('#poblacion-general').value = fichaje.poblacion || '';
-          faenaGeneral.value = fichaje.faena_id_vinculada ? `faena:${fichaje.faena_id_vinculada}`
-            : fichaje.presupuesto_id ? `presupuesto:${fichaje.presupuesto_id}`
-            : fichaje.trabajo_propio_id ? `reparacion:${fichaje.trabajo_propio_id}` : '';
-          if (fichaje.num_presupuesto && !faenaGeneral.value) {
-            const destino = catalogoVinculacion.find(item => item.tipo === 'presupuesto' && item.num_presupuesto === fichaje.num_presupuesto);
-            faenaGeneral.value = destino?.referencia || '';
-          }
-          if ((fichaje.faena_id_vinculada || fichaje.presupuesto_id || fichaje.trabajo_propio_id || fichaje.num_presupuesto) && !faenaGeneral.value) {
-            mensajeGeneral.textContent = 'El destino vinculado no está disponible. Actualiza la página antes de guardar.';
-            mensajeGeneral.className = 'mensaje error';
-            document.querySelector('#formulario-edicion button[type="submit"]').disabled = true;
-          } else {
-            document.querySelector('#formulario-edicion button[type="submit"]').disabled = !catalogoVinculacionCargado;
-          }
-          document.querySelector('#fecha-general').value = fichaje.fecha;
-          document.querySelector('#editar-id').value = fichaje.id;
-          mostrarApartado('fichajes');
-          document.querySelector('#formulario-edicion').scrollIntoView({ block: 'start' });
-          cargarFichajes().catch(mostrarError);
-        }
-
-        async function borrarFichaje(fichaje) {
-          if (!confirm(`¿Borrar el fichaje de ${fichaje.nombreAyudante} del día ${fichaje.fecha}?`)) return;
-          const respuesta = await apiFetch(`${api}/fichajes/${fichaje.id}`, { method: 'DELETE' });
-          if (!respuesta.ok) { mensajeGeneral.textContent = 'No se pudo borrar el fichaje.'; return; }
-          mensajeGeneral.textContent = 'Fichaje borrado correctamente.';
-          await cargarListadoGeneral();
-          await cargarFichajes();
-        }
     const desde = document.querySelector('#desde');
     const hasta = document.querySelector('#hasta');
     const fechaHoy = new Date();
@@ -492,46 +381,27 @@
       lista.forEach(liquidacion => {
         const fila = document.createElement('tr');
         fila.className = liquidacion.estado === 'Pagado' ? 'pagado' : 'pendiente';
-        fila.innerHTML = `<td>${liquidacion.ayudante}</td><td>${mostrarFecha(liquidacion.desde)} - ${mostrarFecha(liquidacion.hasta)}</td><td>${liquidacion.dias}</td><td>${Number(liquidacion.total || 0).toFixed(2)} €</td><td>${Number(liquidacion.importe_pagado || 0).toFixed(2)} €</td><td>${Number(liquidacion.pendiente || 0).toFixed(2)} €</td><td>${liquidacion.estado}</td><td class="acciones"><button type="button" class="editar-liquidacion">Editar</button><button type="button" class="borrar borrar-liquidacion">Borrar</button></td>`;
-        fila.querySelector('.editar-liquidacion').onclick = async () => {
-          const importeTexto = prompt('Importe pagado:', liquidacion.importe_pagado || 0);
-          if (importeTexto === null || Number.isNaN(Number(importeTexto)) || Number(importeTexto) < 0) return;
-          const respuesta = await apiFetch(`/liquidaciones/${liquidacion.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ayudante_id: liquidacion.ayudante_id, desde: liquidacion.desde, hasta: liquidacion.hasta, precio_dia: liquidacion.precio_dia, importe_pagado: Number(importeTexto), fecha_pago: Number(importeTexto) > 0 ? new Date().toISOString().slice(0, 10) : null }) });
-          if (!respuesta.ok) { mensajeLiquidaciones.textContent = 'No se pudo modificar la liquidación.'; mensajeLiquidaciones.className = 'mensaje error'; return; }
-          await cargarLiquidaciones();
-        };
-        fila.querySelector('.borrar-liquidacion').onclick = async () => {
-          if (!confirm(`¿Borrar la liquidación de ${liquidacion.ayudante}?`)) return;
-          const respuesta = await apiFetch(`/liquidaciones/${liquidacion.id}`, { method: 'DELETE' });
-          if (!respuesta.ok) { mensajeLiquidaciones.textContent = 'No se pudo borrar la liquidación.'; mensajeLiquidaciones.className = 'mensaje error'; return; }
-          await cargarLiquidaciones();
-        };
+        [
+          liquidacion.ayudante,
+          `${mostrarFecha(liquidacion.desde)} - ${mostrarFecha(liquidacion.hasta)}`,
+          liquidacion.dias,
+          `${Number(liquidacion.total || 0).toFixed(2)} €`,
+          `${Number(liquidacion.importe_pagado || 0).toFixed(2)} €`,
+          `${Number(liquidacion.pendiente || 0).toFixed(2)} €`,
+          liquidacion.estado,
+        ].forEach(texto => {
+          const celda = document.createElement('td');
+          celda.textContent = texto;
+          fila.appendChild(celda);
+        });
+        const gestion = document.createElement('td');
+        const enlace = document.createElement('a');
+        enlace.href = '/app/mi_control.html#ayudantes';
+        enlace.textContent = 'Gestionar en Mi control';
+        gestion.appendChild(enlace);
+        fila.appendChild(gestion);
         cuerpo.appendChild(fila);
       });
-    }
-
-    let catalogoVinculacion = [];
-    let catalogoVinculacionCargado = false;
-    document.querySelector('#formulario-edicion button[type="submit"]').disabled = true;
-    async function cargarFaenasVinculacion() {
-      catalogoVinculacion = await AlucarpinCatalogo.cargar(apiFetch);
-      faenaGeneral.innerHTML = '<option value="">Sin vincular</option>';
-      catalogoVinculacion.forEach(destino => {
-        const opcion = document.createElement('option');
-        opcion.value = destino.referencia;
-        opcion.textContent = [
-          AlucarpinJornadas.mostrarTipo(destino.tipo),
-          `#${destino.id}`,
-          destino.cliente,
-          destino.obra,
-          destino.ubicacion,
-          destino.poblacion,
-          destino.num_presupuesto,
-        ].filter(Boolean).join(' | ');
-        faenaGeneral.appendChild(opcion);
-      });
-      catalogoVinculacionCargado = true;
-      document.querySelector('#formulario-edicion button[type="submit"]').disabled = false;
     }
 
     async function cargarAyudantes() {
@@ -539,13 +409,6 @@
       if (!respuesta.ok) throw new Error(`Ayudantes: HTTP ${respuesta.status}`);
       const lista = await respuesta.json();
       contenedorAyudantes.textContent = '';
-      liquidacionAyudante.textContent = '';
-      lista.forEach(ayudante => {
-        const opcion = document.createElement('option');
-        opcion.value = ayudante.id;
-        opcion.textContent = ayudante.nombre;
-        liquidacionAyudante.appendChild(opcion);
-      });
       const botonTodos = document.createElement('button');
       botonTodos.type = 'button';
       botonTodos.className = 'ayudante';
@@ -606,7 +469,7 @@
       );
       document.querySelector('#contexto-ayudante').textContent = seleccionado
         ? `Ayudante activo: ${seleccionado.textContent}. Los pagos y las liquidaciones se consultan para este ayudante.`
-        : 'Ayudante activo: todos. Selecciona uno para preparar sus pagos.';
+        : 'Ayudante activo: todos. Selecciona uno para consultar sus jornadas y pagos.';
       if (ayudanteId === null) {
         jornadasPago = [];
         pintarJornadasPago();
@@ -628,58 +491,6 @@
       await cargarLiquidaciones();
     }
 
-    document.querySelector('#formulario-edicion').addEventListener('submit', async event => {
-      event.preventDefault();
-      const id = document.querySelector('#editar-id').value;
-      if (!id) { mensajeGeneral.textContent = 'Selecciona una línea del listado.'; return; }
-      const botonGuardar = event.currentTarget.querySelector('button[type="submit"]');
-      if (!catalogoVinculacionCargado) { mensajeGeneral.textContent = 'Espera a que se carguen los destinos.'; return; }
-      botonGuardar.disabled = true;
-      try {
-        const respuesta = await apiFetch(`${api}/fichajes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-          fecha: document.querySelector('#fecha-general').value,
-          tipo_destino: faenaGeneral.value ? faenaGeneral.value.split(':')[0] : document.querySelector('#tipo-general').value,
-          cliente: document.querySelector('#cliente-general').value, obra: document.querySelector('#obra-general').value,
-          ubicacion: document.querySelector('#ubicacion-general').value, poblacion: document.querySelector('#poblacion-general').value,
-          obra_catalogo: faenaGeneral.value || null,
-        }) });
-        const resultado = await respuesta.json();
-        if (!respuesta.ok) throw new Error(typeof resultado.detail === 'string' ? resultado.detail : 'No se pudo guardar el fichaje.');
-        mensajeGeneral.textContent = faenaGeneral.value ? 'Día vinculado correctamente, sin duplicarlo.' : 'Día guardado, pendiente de vincular.';
-        mensajeGeneral.className = 'mensaje exito';
-        await cargarListadoGeneral();
-        await cargarFichajes();
-      } catch (error) {
-        mensajeGeneral.textContent = error.message;
-        mensajeGeneral.className = 'mensaje error';
-      } finally {
-        botonGuardar.disabled = false;
-      }
-    });
-    formularioLiquidacion.addEventListener('submit', async event => {
-      event.preventDefault();
-      const respuesta = await apiFetch('/liquidaciones', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ayudante_id: Number(liquidacionAyudante.value),
-          desde: document.querySelector('#liquidacion-form-desde').value,
-          hasta: document.querySelector('#liquidacion-form-hasta').value,
-          precio_dia: Number(document.querySelector('#liquidacion-precio').value),
-          importe_pagado: Number(document.querySelector('#liquidacion-pagado').value || 0),
-          fecha_pago: Number(document.querySelector('#liquidacion-pagado').value || 0) > 0 ? new Date().toISOString().slice(0, 10) : null,
-        }),
-      });
-      const resultado = await respuesta.json();
-      if (!respuesta.ok) {
-        mensajeLiquidacionForm.textContent = resultado.detail || 'No se pudo guardar la liquidación.';
-        mensajeLiquidacionForm.className = 'mensaje error';
-        return;
-      }
-      mensajeLiquidacionForm.textContent = `Liquidación guardada: ${resultado.total.toFixed(2)} €.`;
-      mensajeLiquidacionForm.className = 'mensaje exito';
-      await cargarLiquidaciones();
-    });
     async function cargarFichajes() {
       if (ayudanteId === null) { actualizarResumen(0); return; }
       if (desde.value > hasta.value) {
@@ -721,79 +532,16 @@
         const importePagado = Number(jornada.pago.importe_pagado ?? 0);
         const estadoCalculado = importePagado >= importe && importe > 0 ? 'Pagado' : importePagado > 0 ? 'Parcial' : 'No pagado';
         fila.className = estadoCalculado === 'Pagado' ? 'pagado' : estadoCalculado === 'Parcial' ? 'parcial' : 'pendiente';
-        fila.innerHTML = `<td>${jornada.fecha}</td><td></td><td><input data-campo="importe" type="number" min="0" step="0.01" value="${importe}"></td><td><input data-campo="importe_pagado" type="number" min="0" step="0.01" value="${importePagado}"></td><td><select data-campo="forma"></select></td><td><select data-campo="estado" disabled></select></td>`;
+        fila.innerHTML = `<td>${mostrarFecha(jornada.fecha)}</td><td></td><td>${importe.toFixed(2)} €</td><td>${importePagado.toFixed(2)} €</td><td>${jornada.pago.forma_pago || 'Efectivo'}</td><td>${estadoCalculado}</td>`;
         fila.children[1].textContent = jornada.obra;
         if (jornada.gastos_obra && jornada.gastos_obra.length) {
           const aviso = document.createElement('small');
           aviso.textContent = ' Gastos de obra conservados como desglose; no suman otro pago al ayudante.';
           fila.children[1].appendChild(aviso);
         }
-        const forma = fila.querySelector('[data-campo="forma"]');
-        Array.from(new Set(['Efectivo', 'Transferencia', jornada.pago.forma_pago || 'Efectivo'])).forEach(valor => forma.add(new Option(valor, valor)));
-        forma.value = jornada.pago.forma_pago || 'Efectivo';
-        const estado = fila.querySelector('[data-campo="estado"]');
-        ['No pagado', 'Parcial', 'Pagado'].forEach(valor => estado.add(new Option(valor, valor)));
-        estado.value = estadoCalculado;
-        const recalcular = () => {
-          jornada.pago.importe = Number(fila.querySelector('[data-campo="importe"]').value);
-          jornada.pago.importe_pagado = Number(fila.querySelector('[data-campo="importe_pagado"]').value);
-          jornada.pago.estado_pago = jornada.pago.importe_pagado >= jornada.pago.importe && jornada.pago.importe > 0 ? 'Pagado' : jornada.pago.importe_pagado > 0 ? 'Parcial' : 'No pagado';
-          estado.value = jornada.pago.estado_pago;
-          actualizarResumen(jornadasPago.length);
-        };
-        fila.querySelector('[data-campo="importe"]').oninput = recalcular;
-        fila.querySelector('[data-campo="importe_pagado"]').oninput = recalcular;
-        fila.querySelector('[data-campo="forma"]').onchange = event => jornada.pago.forma_pago = event.target.value;
-        fila.querySelector('[data-campo="estado"]').onchange = event => jornada.pago.estado_pago = event.target.value;
         cuerpo.appendChild(fila);
       });
     }
-    document.querySelector('#guardar-pagos-jornadas').onclick = async () => {
-      const mensajePago = document.querySelector('#mensaje-pago-jornada');
-      if (!jornadasPago.length) { mensajePago.textContent = 'No hay jornadas para guardar.'; return; }
-      const boton = document.querySelector('#guardar-pagos-jornadas');
-      boton.disabled = true;
-      try {
-      const errores = [];
-      for (const jornada of jornadasPago) {
-        if (jornada.revision || jornada.pago.gasto_id) {
-          errores.push(`${mostrarFecha(jornada.fecha)}: pago histórico o varios pagos; conservados sin cambios.`);
-          continue;
-        }
-        if (![jornada.pago.importe, jornada.pago.importe_pagado].every(valor => Number.isFinite(Number(valor)) && Number(valor) >= 0)) {
-          errores.push(`${mostrarFecha(jornada.fecha)}: los importes no son válidos.`);
-          continue;
-        }
-        const respuesta = await apiFetch(`${api}/fichajes/${jornada.id}/pago`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jornada.pago) });
-        if (!respuesta.ok) {
-          let detalle = `HTTP ${respuesta.status}`;
-          try {
-            const resultado = await respuesta.json();
-            detalle = resultado.detail || detalle;
-          } catch (_) {
-            // Conserva el estado HTTP si la respuesta no es JSON.
-          }
-          errores.push(`${mostrarFecha(jornada.fecha)} - ${jornada.obra || 'Sin obra'}: ${detalle}`);
-        }
-      }
-      if (errores.length) {
-        mensajePago.textContent = `No se pudieron guardar ${errores.length} jornada(s): ${errores.join(' | ')}`;
-        mensajePago.className = 'mensaje error';
-        await cargarFichajes();
-        await cargarListadoGeneral();
-        return;
-      }
-      mensajePago.textContent = 'Pagos del periodo guardados correctamente.';
-      mensajePago.className = 'mensaje exito';
-      await cargarFichajes();
-      await cargarListadoGeneral();
-      } catch (error) {
-        mensajePago.textContent = `Guardado interrumpido: ${error.message}. Recarga las jornadas para comprobar lo que se guardó.`;
-        mensajePago.className = 'mensaje error';
-      } finally {
-        boton.disabled = false;
-      }
-    };
     function actualizarResumen(dias) {
       document.querySelector('#dias').textContent = dias;
       const validas = jornadasPago.filter(jornada => !jornada.revision);
@@ -814,14 +562,6 @@
       aviso.textContent = error.message;
       aviso.className = 'mensaje error';
     }
-    [
-      ['#cliente-general', '#obra-general', '#mensaje-general'],
-    ].forEach(([cliente, obra, mensaje]) => AlucarpinCatalogo.sugerencias({
-      cliente: document.querySelector(cliente),
-      obra: obra ? document.querySelector(obra) : null,
-      mensaje: document.querySelector(mensaje),
-      apiFetch,
-    }));
     cargarAyudantes().catch(error => {
       contenedorAyudantes.textContent = error.message;
       contenedorAyudantes.className = 'mensaje error';
@@ -833,7 +573,6 @@
       contador.className = 'mensaje error';
       document.querySelector('#resumen-faenas').innerHTML = '<tr><td colspan="6">No se pudo cargar el resumen.</td></tr>';
     });
-    cargarFaenasVinculacion().catch(error => { mensajeGeneral.textContent = error.message; mensajeGeneral.className = 'mensaje error'; });
     cargarLiquidaciones().catch(error => { mensajeLiquidaciones.textContent = error.message; mensajeLiquidaciones.className = 'mensaje error'; });
   </script>
   <script src="/app/pwa.js"></script>

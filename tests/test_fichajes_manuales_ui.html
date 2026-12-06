@@ -8,7 +8,9 @@
   <script>
     function preparar() {
       localStorage.setItem('alucarpin_token', 'prueba-local');
+      window.confirm = () => true;
       window.registros = [];
+      window.liquidaciones = [];
       window.peticiones = [];
       window.fallar = false;
       window.setInterval = () => 0;
@@ -27,9 +29,28 @@
         if (url.includes('/jornadas-pago')) return new Response(JSON.stringify(registros.map(registro => ({
           fecha: registro.fecha, obra: registro.obra, pago: { importe: 50, importe_pagado: 25, estado_pago: 'Parcial' }, pagos_existentes: [],
         }))));
+        if (/^\/fichajes\/\d+\/pago$/.test(url)) {
+          return new Response(JSON.stringify({ importe: 50, importe_pagado: 0, forma_pago: 'Efectivo', estado_pago: 'No pagado' }));
+        }
+        if (url.startsWith('/liquidaciones')) {
+          const identificador = Number(url.split('/')[2]);
+          if (metodo === 'POST') {
+            const nueva = { id: liquidaciones.length + 1, ayudante: 'Dani', ayudante_id: 1, dias: 1,
+              total: 50, pendiente: 50, estado: 'Pendiente', ...datos };
+            liquidaciones.push(nueva);
+            return new Response(JSON.stringify({ accion: 'guardado', total: nueva.total }));
+          }
+          if (metodo === 'PATCH') Object.assign(liquidaciones.find(item => item.id === identificador), datos);
+          if (metodo === 'DELETE') liquidaciones = liquidaciones.filter(item => item.id !== identificador);
+          return new Response(JSON.stringify(metodo === 'GET' ? liquidaciones : {}));
+        }
         if (url === '/fichajes' || /^\/fichajes\/\d+$/.test(url)) {
           await new Promise(resolve => setTimeout(resolve, 40));
           if (fallar) return new Response('{"detail":"Fallo de prueba: no se pudo guardar"}', { status: 409 });
+          if (metodo === 'DELETE') {
+            registros = registros.filter(item => item.id !== Number(url.split('/').pop()));
+            return new Response('{}');
+          }
           let registro = metodo === 'POST' ? { id: registros.length + 1, faena_id_vinculada: null, presupuesto_id: null, trabajo_propio_id: null }
             : registros.find(item => item.id === Number(url.split('/').pop()));
           Object.assign(registro, datos, { estado_revision: 'Pendiente de revisar' });
@@ -61,8 +82,11 @@
       let pruebas = 0;
       const comprobar = (ok, mensaje) => { if (!ok) throw new Error(mensaje); pruebas++; };
       const abrir = async (id, archivo) => {
-        let html = (await fetch(`../app_web/${archivo}`).then(r => r.text()))
-          .replaceAll('/app/', '/app_web/').replace('<script src="/app_web/pwa.js"><\/script>', '');
+        let html = (await fetch(`../app_web/${archivo}?test=${Date.now()}`, { cache: 'no-store' }).then(r => r.text()))
+          .replaceAll('/app/', '/app_web/')
+          .replaceAll('src="/app_web/ayudantes_control.js"', `src="/app_web/ayudantes_control.js?test=${Date.now()}"`)
+          .replaceAll('src="/app_web/gestion_trabajos.js"', `src="/app_web/gestion_trabajos.js?test=${Date.now()}"`)
+          .replace('<script src="/app_web/pwa.js"><\/script>', '');
         html = html.replace("const ayudanteId = new URLSearchParams(location.search).get('ayudante_id');", "const ayudanteId = '1';");
         const marco = document.querySelector('#' + id);
         const cargado = new Promise(resolve => marco.onload = resolve);
@@ -161,35 +185,56 @@
       a.registros.push({ ...w.registros[0], cliente: '<img src=x onerror="window.inyectado=true">' });
       a.dispatchEvent(new a.Event('focus'));
       await a.cargarListadoGeneral();
-      await esperar(() => ad.querySelector('#faena-general').options.length === 4 && ad.querySelector('#lista-general .acciones'));
+      await esperar(() => ad.querySelector('#lista-general a'));
       comprobar(!ad.querySelector('#lista-general img') && !a.inyectado, 'Revision administrativa muestra texto manual seguro');
       ad.querySelector('#listado-tipo').value = 'pendiente';
       ad.querySelector('#listado-tipo').dispatchEvent(new a.Event('change'));
       comprobar(ad.querySelectorAll('#lista-general tr[data-ayudante-id]').length === 1, 'Filtro pendientes incluye tipo declarado');
-      for (const referencia of ['presupuesto:10', 'faena:25', 'reparacion:20']) {
-        ad.querySelector('#listado-tipo').value = '';
-        ad.querySelector('#listado-tipo').dispatchEvent(new a.Event('change'));
-        ad.querySelector('#lista-general .acciones button').click();
-        ad.querySelector('#faena-general').value = referencia;
-        const anteriores = a.peticiones.filter(p => p.metodo === 'PATCH').length;
-        ad.querySelector('#formulario-edicion').requestSubmit();
-        await esperar(() => a.peticiones.filter(p => p.metodo === 'PATCH').length === anteriores + 1
-          && a.registros[0].obra_catalogo === referencia
-          && !ad.querySelector('#formulario-edicion button[type="submit"]').disabled
-          && ad.querySelector('#mensaje-general').textContent.includes('sin duplicarlo'));
-        comprobar(a.registros.length === 1 && a.registros[0].obra_catalogo === referencia, 'Asigna ' + referencia);
-        comprobar(!a.peticiones.some(p => p.url.endsWith('/vinculacion')), 'Asignacion atomica, sin segunda peticion');
-      }
-      ad.querySelector('#lista-general .acciones button').click();
-      ad.querySelector('#faena-general').value = '';
-      a.fallar = true;
-      ad.querySelector('#formulario-edicion').requestSubmit();
-      await esperar(() => ad.querySelector('#mensaje-general').classList.contains('error'));
-      comprobar(a.registros[0].trabajo_propio_id === 20, 'Fallo de asignacion no cambia destino');
-      a.fallar = false;
-      ad.querySelector('#formulario-edicion').requestSubmit();
-      await esperar(() => ad.querySelector('#mensaje-general').textContent.includes('pendiente de vincular'));
-      comprobar(a.registros.length === 1 && !a.registros[0].trabajo_propio_id, 'Desvincular conserva dia');
+      comprobar(ad.querySelector('#lista-general a').textContent.includes('Mi control'), 'La vista administrativa remite a Mi control');
+      comprobar(!ad.querySelector('#lista-general button'), 'Ayudantes no ofrece acciones para modificar fichajes');
+      comprobar(!ad.querySelector('#jornadas-pago input,#jornadas-pago select'), 'Ayudantes no permite editar pagos');
+      comprobar(!a.peticiones.some(p => ['POST', 'PATCH', 'DELETE'].includes(p.metodo)), 'Consultar Ayudantes no modifica datos');
+
+      const [m, md] = await abrir('ayudante', 'mi_control.html');
+      m.registros = [{ ...original }];
+      m.location.hash = 'ayudantes';
+      await esperar(() => md.querySelector('#control-lista-jornadas tr button'));
+      comprobar(md.querySelector('#control-lista-jornadas').textContent.includes('Dani'), 'Mi control muestra las jornadas del ayudante');
+      md.querySelector('#control-lista-jornadas button').click();
+      await esperar(() => md.querySelector('#control-dialogo-edicion-fichaje').open);
+      md.querySelector('#control-fichaje-obra').value = 'Obra corregida';
+      md.querySelector('#control-fichaje-destino').value = 'faena:25';
+      md.querySelector('#control-formulario-edicion-fichaje').requestSubmit();
+      await esperar(() => m.registros[0]?.obra_catalogo === 'faena:25');
+      comprobar(m.registros[0].obra_catalogo === 'faena:25', 'Mi control corrige y vincula una jornada');
+
+      const botonesJornada = md.querySelectorAll('#control-lista-jornadas tr button');
+      botonesJornada[2].click();
+      await esperar(() => md.querySelector('#control-dialogo-pago-ayudante').open
+        && md.querySelector('#control-pago-importe').value === '50');
+      md.querySelector('#control-pago-pagado').value = '50';
+      md.querySelector('#control-formulario-pago-ayudante').requestSubmit();
+      await esperar(() => m.peticiones.some(p => p.url === '/fichajes/1/pago' && p.metodo === 'PATCH'));
+      comprobar(m.peticiones.some(p => p.url === '/fichajes/1/validacion' && p.metodo === 'PATCH') === false,
+        'La validacion permanece pendiente hasta que se solicita');
+      md.querySelector('#control-lista-jornadas tr button:nth-of-type(2)').click();
+      await esperar(() => m.peticiones.some(p => p.url === '/fichajes/1/validacion'));
+      comprobar(m.peticiones.some(p => p.url === '/fichajes/1/validacion' && p.metodo === 'PATCH'), 'Mi control permite validar la jornada');
+      md.querySelector('#control-lista-jornadas tr button:last-child').click();
+      await esperar(() => !m.registros.length && m.peticiones.some(p => p.url === '/fichajes/1' && p.metodo === 'DELETE'));
+
+      md.querySelector('#control-liquidacion-ayudante').value = '1';
+      md.querySelector('#control-liquidacion-desde').value = '2026-10-10';
+      md.querySelector('#control-liquidacion-hasta').value = '2026-10-10';
+      md.querySelector('#control-formulario-liquidacion').requestSubmit();
+      await esperar(() => m.peticiones.some(p => p.url === '/liquidaciones' && p.metodo === 'POST'));
+      await esperar(() => md.querySelector('#control-lista-liquidaciones').textContent.includes('Dani'));
+      comprobar(md.querySelector('#control-lista-liquidaciones').textContent.includes('Dani'), 'Mi control muestra y crea liquidaciones');
+      const botonesLiquidacion = md.querySelectorAll('#control-lista-liquidaciones button');
+      botonesLiquidacion[0].click();
+      await esperar(() => m.peticiones.some(p => p.url === '/liquidaciones/1' && p.metodo === 'PATCH'));
+      botonesLiquidacion[1].click();
+      await esperar(() => m.peticiones.some(p => p.url === '/liquidaciones/1' && p.metodo === 'DELETE'));
       document.querySelector('#resultado').textContent = `${pruebas} pruebas correctas.`;
       document.body.dataset.estado = 'correcto';
     })().catch(error => {

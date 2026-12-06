@@ -1,4 +1,4 @@
-const CACHE = 'alucarpin-app-v39-ayudantes-vista-unica';
+const CACHE = 'alucarpin-app-v40-control-ayudantes-mi-control';
 const ARCHIVOS = [
   '/app/login.html',
   '/app/administrador.html',
@@ -10,6 +10,7 @@ const ARCHIVOS = [
   '/app/catalogo.js',
   '/app/inicio.html',
   '/app/mi_control.html',
+  '/app/ayudantes_control.js',
   '/app/costes_dia.js',
   '/app/agenda.html',
   '/app/tareas.html',

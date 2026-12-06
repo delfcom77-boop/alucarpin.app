@@ -373,7 +373,7 @@
     let anterior = '';
     async function mostrarGestion() {
       const apartado = location.hash.slice(1);
-      const gestion = ['faenas', 'presupuestos', 'gastos'].includes(apartado);
+      const gestion = ['ayudantes', 'faenas', 'presupuestos', 'gastos'].includes(apartado);
       document.querySelector('#control-personal').hidden = gestion;
       document.querySelector('#gestion-paneles').hidden = !gestion;
       document.querySelectorAll('[data-gestion]').forEach(seccion => {
@@ -388,7 +388,8 @@
       const aviso = document.querySelector('#mensaje-gestion');
       aviso.textContent = '';
       try {
-        if (apartado === 'faenas') await cargarFaenasLista();
+        if (apartado === 'ayudantes') await window.AlucarpinControlAyudantes.cargar();
+        else if (apartado === 'faenas') await cargarFaenasLista();
         else if (apartado === 'presupuestos') await cargarPresupuestosLista();
         else if (apartado === 'gastos') await Promise.all([cargarGastos(), cargarDestinosGasto()]);
         else if (refrescarTrabajos) await cargarTrabajos();
