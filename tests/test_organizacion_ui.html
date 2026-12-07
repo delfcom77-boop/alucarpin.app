@@ -127,15 +127,25 @@
       comprobar(!w.solicitudes.some(s => ['/gastos', '/usuarios', '/presupuestos'].includes(s.url)), 'Ayudantes carga datos de otros paneles');
       comprobar(!w.errores.length, w.errores.join('; '));
       [d, w] = await cargar('mi_control.html');
-      comprobar([...d.querySelectorAll('.gestion-atajos a')].some(a =>
-        a.textContent.trim() === 'Remates' && a.getAttribute('href').endsWith('remates.html')
-      ), 'Mi control no ofrece acceso a Remates');
-      const herramientas = [...d.querySelectorAll('nav[aria-label="Otras herramientas de gestión"] a')];
       comprobar(
-        ['resumen.html', 'agenda.html', 'tareas.html', 'almacen.html', 'alarmas.html']
-          .every(ruta => herramientas.some(a => a.getAttribute('href').endsWith(ruta))),
-        'Mi control no agrupa todas las herramientas de gestión'
+        [...d.querySelectorAll('nav[aria-label="Apartados de Mi control"] a')]
+          .map(enlace => enlace.hash).join(',')
+          === '#registrar-dia,#mis-trabajos,#ayudantes,#gastos,#faenas,#presupuestos',
+        'La barra de Mi control no conserva el orden de apartados acordado'
       );
+      comprobar(
+        !d.querySelector('nav[aria-label="Otras herramientas de gestión"]'),
+        'Mi control conserva la segunda fila de accesos repetidos'
+      );
+      for (const [hash, id] of [
+        ['registrar-dia', 'registrar-dia'],
+        ['mis-trabajos', 'mis-trabajos'],
+      ]) {
+        w.location.hash = hash;
+        await esperar(() => !d.querySelector('#control-personal').hidden
+          && d.querySelector(`.gestion-atajos a[href="#${hash}"]`)?.getAttribute('aria-current') === 'page');
+        comprobar(d.querySelector(`#${id}`), 'Falta el destino de navegación ' + hash);
+      }
       const ir = async apartado => {
         w.location.hash = apartado;
         await esperar(() => apartado === 'trabajos' ? !d.querySelector('#control-personal').hidden : !d.querySelector(`#apartado-${apartado}`).hidden);

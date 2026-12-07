@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Pruebas del menu principal</title></head>
+<body>
+  <pre id="resultado">Ejecutando...</pre>
+  <iframe id="app" title="Menu de prueba" style="border:0;height:800px"></iframe>
+  <script>
+    function preparar() {
+      localStorage.setItem('alucarpin_token', 'prueba-menu');
+      window.escrituras = [];
+      window.errores = [];
+      window.addEventListener('error', event => errores.push(event.message));
+      window.addEventListener('unhandledrejection', event => errores.push(event.reason.message));
+      window.fetch = async (url, opciones = {}) => {
+        if (opciones.method && opciones.method !== 'GET') escrituras.push(url);
+        const ruta = url.split('?')[0];
+        let datos = [];
+        if (ruta === '/trabajos') datos = [
+          {origen: 'presupuesto', origen_id: 1, tipo: 'presupuesto', cliente: 'Cliente prueba',
+            obra: 'Ventanas', num_presupuesto: 'P-1', importe: 100, estado: 'Aceptado', fecha_inicio: '2026-10-05'},
+          {origen: 'faena', origen_id: 2, tipo: 'faena', cliente: 'Tercero prueba',
+            obra: 'Montaje', importe: 200, fecha_inicio: '2026-10-06'},
+        ];
+        if (ruta === '/costes-ayudantes') datos = {costes: [], destinos: []};
+        return new Response(JSON.stringify(datos));
+      };
+    }
+    (async () => {
+      const fuente = async nombre => {
+        const respuesta = await fetch('../app_web/' + nombre, {cache: 'no-store'});
+        if (!respuesta.ok) throw new Error('No se pudo cargar ' + nombre);
+        return (await respuesta.text())
+          .replaceAll('/app/', '/app_web/')
+          .replace('<script src="/app_web/pwa.js"><\/script>', '')
+          .replace('<head>', `<head><script>(${preparar.toString()})();<\/script>`);
+      };
+      if (window.parent !== window) {
+        const html = await fuente('mi_control.html');
+        document.open();
+        document.write(html);
+        document.close();
+        return;
+      }
+      const anterior = localStorage.getItem('alucarpin_token');
+      const marco = document.querySelector('#app');
+      const comprobar = (ok, mensaje) => { if (!ok) throw new Error(mensaje); };
+      const esperar = async condicion => {
+        for (let i = 0; i < 150; i++) {
+          if (condicion()) return;
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw new Error('Tiempo agotado');
+      };
+      try {
+        marco.srcdoc = await fuente('inicio.html');
+        await esperar(() => marco.contentDocument?.querySelector('.control-principal'));
+        const d = marco.contentDocument;
+        const w = marco.contentWindow;
+        const enlaces = [...d.querySelectorAll('a')];
+        const rutas = enlaces.map(a => a.getAttribute('href'));
+        for (const pagina of ['mi_control', 'tareas', 'agenda', 'remates', 'almacen', 'alarmas', 'resumen', 'configuracion']) {
+          comprobar(rutas.includes(`/app_web/${pagina}.html`), 'Se pierde el acceso a ' + pagina);
+        }
+        comprobar(rutas.includes('/app_web/mi_control.html#gastos'), 'Falta el acceso a gastos');
+        comprobar(rutas.includes('/app_web/mi_control.html#ayudantes'), 'Ayudantes no abre su gestión en Mi control');
+        const accesos = [...d.querySelectorAll('.control-principal nav a')].map(a => a.getAttribute('href'));
+        comprobar(accesos.length === 2
+          && accesos[0] === '/app_web/mi_control.html?grupo=alucarpin'
+          && accesos[1] === '/app_web/mi_control.html?grupo=faena',
+        'Los accesos principales no distinguen los dos grupos');
+        for (const ancho of [320, 390, 768, 1280]) {
+          marco.style.width = ancho + 'px';
+          await new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(resolve)));
+          comprobar(w.innerWidth === ancho, 'El marco no tiene el ancho solicitado: ' + ancho);
+          comprobar(d.documentElement.scrollWidth <= w.innerWidth, 'El menu se sale a ' + ancho);
+          for (const enlace of enlaces) {
+            const r = enlace.getBoundingClientRect();
+            comprobar(r.left >= 0 && r.right <= w.innerWidth + 1, 'Enlace fuera de pantalla a ' + ancho);
+            comprobar(enlace.scrollWidth <= enlace.clientWidth + 1, 'Texto cortado a ' + ancho);
+            comprobar(r.height >= 44, 'Acceso demasiado pequeno a ' + ancho);
+          }
+        }
+        comprobar(!w.escrituras.length && !w.errores.length, 'El menu modifica datos o tiene errores');
+        const consultas = [
+          [new URL(accesos[0], location.href).search, 'presupuesto', 'grupo-alucarpin'],
+          [new URL(accesos[1], location.href).search, 'faena', 'grupo-faenas'],
+          ['', 'faena', 'grupo-faenas'],
+          ['?grupo=desconocido', 'faena', 'grupo-faenas'],
+          ['?origen=presupuesto&obra=1', 'faena', 'grupo-faenas'],
+        ];
+        for (const [consulta, tipo, grupo] of consultas) {
+          marco.removeAttribute('srcdoc');
+          marco.src = location.pathname + consulta;
+          await esperar(() => marco.contentWindow.location.search === consulta
+            && marco.contentDocument.readyState === 'complete'
+            && marco.contentDocument.querySelectorAll('#lista tr[data-origen]').length === 2
+            && marco.contentDocument.querySelector('#trabajo-destino')?.disabled === false);
+          const control = marco.contentDocument;
+          comprobar(control.querySelector('#tipo').value === tipo, 'Seleccion inicial incorrecta: ' + consulta);
+          comprobar(control.querySelector('#' + grupo).getAttribute('aria-pressed') === 'true', 'Grupo no marcado: ' + consulta);
+          comprobar(control.querySelector('#subtipo-alucarpin').hidden === (tipo === 'faena'), 'Subtipos incorrectos: ' + consulta);
+          comprobar(control.querySelector('#precio-dia-campo').hidden === (tipo !== 'faena'), 'Precio incorrecto: ' + consulta);
+          const atajos = [...control.querySelectorAll('nav[aria-label="Apartados de Mi control"] a')];
+          comprobar(atajos.map(enlace => enlace.hash).join(',')
+            === '#registrar-dia,#mis-trabajos,#ayudantes,#gastos,#faenas,#presupuestos',
+          'La barra de Mi control no conserva el orden acordado');
+          comprobar(!control.querySelector('nav[aria-label="Otras herramientas de gestión"]'),
+            'Mi control conserva los accesos generales repetidos');
+          for (const hash of ['registrar-dia', 'mis-trabajos']) {
+            control.querySelector(`.gestion-atajos a[href="#${hash}"]`).click();
+            await esperar(() => marco.contentWindow.location.hash === '#' + hash
+              && control.querySelector(`.gestion-atajos a[href="#${hash}"]`)?.getAttribute('aria-current') === 'page');
+            comprobar(!control.querySelector('#control-personal').hidden,
+              'El apartado personal se oculta al abrir ' + hash);
+          }
+          if (consulta.includes('desconocido')) {
+            comprobar(control.querySelector('#mensaje').classList.contains('error')
+              && control.querySelector('#mensaje').textContent.includes('grupo'), 'No avisa de un grupo desconocido');
+          }
+          if (consulta.includes('origen')) {
+            comprobar(control.querySelector('#lista tr[data-origen="faena"]').hidden
+              && !control.querySelector('#lista tr[data-origen="presupuesto"]').hidden, 'Se pierde el enlace desde alarmas');
+          }
+          comprobar(!marco.contentWindow.escrituras.length, 'Abrir un grupo modifica datos');
+          comprobar(!marco.contentWindow.errores.length, marco.contentWindow.errores.join('; '));
+        }
+        marco.src = location.pathname + '#ayudantes';
+        await esperar(() => marco.contentWindow.location.hash === '#ayudantes'
+          && marco.contentDocument.querySelector('#apartado-ayudantes')?.hidden === false);
+        comprobar(marco.contentDocument.querySelector('#control-personal').hidden,
+          'El acceso a Ayudantes no abre directamente la gestión');
+        comprobar(!marco.contentWindow.escrituras.length, 'Abrir Ayudantes modifica datos');
+        document.querySelector('#resultado').textContent =
+          'OK: Menu sin desbordes ni textos cortados a 320, 390, 768 y 1280 px; accesos de 44 px\n' +
+          'OK: Accesos existentes conservados y atajo a gastos\n' +
+          'OK: Entrada a ALUCARPIN y FAENAS, apertura normal y aviso de grupo desconocido\n' +
+          'OK: Mi control con barra única y navegación directa a Ayudantes; ninguna escritura de datos';
+      } finally {
+        marco.remove();
+        if (anterior === null) localStorage.removeItem('alucarpin_token');
+        else localStorage.setItem('alucarpin_token', anterior);
+      }
+    })().catch(error => {
+      document.querySelector('#resultado').textContent = 'ERROR: ' + error.message;
+      throw error;
+    });
+  </script>
+</body>
+</html>

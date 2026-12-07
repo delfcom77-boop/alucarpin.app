@@ -90,6 +90,10 @@
       ubicacion.textContent = [dia.ubicacion, dia.poblacion].filter(Boolean).join(' · ') || 'Ubicación no indicada';
       const nota = document.createElement('p');
       nota.textContent = dia.observaciones || '';
+      const equipo = document.createElement('p');
+      equipo.textContent = dia.ayudantes?.length
+        ? `Ayudantes: ${dia.ayudantes.map(a => `${a.nombre} · ${Number(a.importe).toLocaleString('es-ES', {style: 'currency', currency: 'EUR'})}`).join(', ')}`
+        : '';
       const sello = document.createElement('small');
       sello.textContent = dia.creado_en ? `Registrado: ${dia.creado_en}` : 'Registro anterior sin sello de fecha de alta.';
       const ficha = document.createElement('a');
@@ -103,10 +107,14 @@
         etiqueta.setAttribute('aria-label', nombres[dia.tipo]);
         titulo.title = titulo.textContent;
         resumen.append(etiqueta, titulo);
-        detalle.append(resumen, ubicacion, nota, sello, document.createElement('br'), ficha);
+        detalle.append(resumen, ubicacion);
+        if (equipo.textContent) detalle.appendChild(equipo);
+        detalle.append(nota, sello, document.createElement('br'), ficha);
         tarjeta.appendChild(detalle);
       } else {
-        tarjeta.append(etiqueta, titulo, ubicacion, nota, sello, document.createElement('br'), ficha);
+        tarjeta.append(etiqueta, titulo, ubicacion);
+        if (equipo.textContent) tarjeta.appendChild(equipo);
+        tarjeta.append(nota, sello, document.createElement('br'), ficha);
       }
       lista.appendChild(tarjeta);
     }

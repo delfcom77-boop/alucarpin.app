@@ -33,7 +33,7 @@
         if (url === '/mis-dias') return fallarLectura
           ? new Response('{"detail":"No se pudieron consultar los días de prueba."}', {status:503})
           : new Response(JSON.stringify(diasPrueba));
-        if (url === '/jornadas-faenas') return new Response(JSON.stringify(diasPrueba.filter(d => d.origen === 'faena').map(d => ({...d,faena_id:d.origen_id}))));
+        if (url === '/jornadas-faenas') return new Response(JSON.stringify(diasPrueba.filter(d => d.origen === 'faena').map(d => ({...d,faena_id:d.origen_id,importe:d.precio_dia ?? 400}))));
         if (url === '/jornadas-propias') return new Response(JSON.stringify(diasPrueba.filter(d => d.origen !== 'faena')));
         if (url === '/citas') return new Response('[]');
         if (url.startsWith('/catalogo')) return new Response('[]');
@@ -74,7 +74,9 @@
           d.querySelector('#ubicacion').value = 'Calle ' + tipo;
           d.querySelector('#observaciones').value = 'Montaje de este día';
           d.querySelector('#fecha-inicio').value = '2026-10-01';
+          if (tipo === 'faena') d.querySelector('#precio-dia').value = '380';
           await enviar();
+          comprobar(w.escrituras.at(-1).datos.precio_dia === (tipo === 'faena' ? 380 : null), 'Precio del día mal enviado: ' + tipo);
           comprobar(d.querySelector('#mensaje').textContent.includes('Trabajo y día guardados'), 'Falla guardado conjunto: ' + tipo);
           comprobar(d.querySelector(`#lista tr[data-tipo="${tipo}"] .dia-tipo.${tipo}`), 'Falta color de trabajo ' + tipo);
           comprobar(d.querySelector(`#diario-lista .diario-registro.${tipo}`), 'No aparece día en listado ' + tipo);
@@ -85,6 +87,7 @@
           await enviar();
           comprobar(w.trabajosPrueba.filter(t => t.tipo === tipo).length === 1, 'Duplica obra al repetir día');
           comprobar(w.diasPrueba.filter(t => t.tipo === tipo).length === 2, 'Pierde segundo día');
+          if (tipo === 'faena') comprobar(w.escrituras.at(-1).datos.precio_dia === 380, 'No propone el precio del último día de la faena');
           d.querySelector('#fecha-inicio').value = '2026-10-02';
           await enviar();
           comprobar(d.querySelector('#mensaje').textContent.includes('Ya has registrado'), 'No muestra duplicado');

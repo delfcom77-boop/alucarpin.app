@@ -116,14 +116,24 @@
       return;
     }
     resumen.className = 'mensaje';
-    const noPagadas = visibles.filter(registro => registro.estadoPago === 'No pagado').length;
-    const parcialmentePagadas = visibles.filter(registro => registro.estadoPago === 'Parcial').length;
-    resumen.textContent = `${visibles.length} jornadas · ${noPagadas} pendientes de pago · ${parcialmentePagadas} parciales`;
+    const jornadasPorDia = new Map();
+    visibles.forEach(registro => {
+      const clave = claveAyudanteDia(registro.ayudante_id, registro.fecha);
+      if (!jornadasPorDia.has(clave)) jornadasPorDia.set(clave, registro);
+    });
+    const jornadas = [...jornadasPorDia.values()];
+    const noPagadas = jornadas.filter(registro => registro.estadoPago === 'No pagado').length;
+    const parcialmentePagadas = jornadas.filter(registro => registro.estadoPago === 'Parcial').length;
+    resumen.textContent = `${visibles.length} ${visibles.length === 1 ? 'fichaje' : 'fichajes'} · `
+      + `${jornadas.length} ${jornadas.length === 1 ? 'día de ayudante' : 'días de ayudantes'} · `
+      + `${noPagadas} ${noPagadas === 1 ? 'pendiente' : 'pendientes'} de pago · `
+      + `${parcialmentePagadas} ${parcialmentePagadas === 1 ? 'parcial' : 'parciales'}`;
     if (!visibles.length) {
       listaJornadas.innerHTML = '<tr><td colspan="9">No hay jornadas con estos filtros.</td></tr>';
       return;
     }
     visibles.forEach(registro => {
+      const mostrarPagoDelDia = jornadasPorDia.get(claveAyudanteDia(registro.ayudante_id, registro.fecha)) === registro;
       const fila = document.createElement('tr');
       fila.className = registro.estadoPago === 'Pagado' ? 'pagado' : registro.estadoPago === 'Parcial' ? 'parcial' : 'pendiente';
       const valores = [
@@ -132,8 +142,8 @@
         tipoTexto(categoriaTrabajo(registro)),
         registro.cliente,
         registro.obra,
-        registro.revisionPago ? 'Revisar' : euros(registro.pago?.importe),
-        registro.revisionPago ? 'Revisar' : euros(registro.pago?.importe_pagado),
+        mostrarPagoDelDia ? (registro.revisionPago ? 'Revisar' : euros(registro.pago?.importe)) : 'Mismo día',
+        mostrarPagoDelDia ? (registro.revisionPago ? 'Revisar' : euros(registro.pago?.importe_pagado)) : 'Mismo día',
         registro.revisionPago ? 'Revisión necesaria' : registro.estadoPago,
       ];
       valores.forEach(texto => {
@@ -153,18 +163,22 @@
       validar.textContent = registro.estado_revision === 'Validado' ? 'Validado' : 'Validar';
       validar.disabled = registro.estado_revision === 'Validado';
       validar.onclick = () => validarFichaje(registro);
-      const pago = document.createElement('button');
-      pago.type = 'button';
-      pago.textContent = 'Pago';
-      pago.disabled = registro.revisionPago || Boolean(registro.pago?.gasto_id);
-      pago.title = pago.disabled ? 'Este pago requiere revisar el registro histórico en Gastos.' : 'Modificar el pago de esta jornada';
-      pago.onclick = () => abrirPago(registro);
+      acciones.append(editar, validar);
+      if (mostrarPagoDelDia) {
+        const pago = document.createElement('button');
+        pago.type = 'button';
+        pago.textContent = 'Pago';
+        pago.disabled = registro.revisionPago || Boolean(registro.pago?.gasto_id);
+        pago.title = pago.disabled ? 'Este pago requiere revisar el registro histórico en Gastos.' : 'Modificar el pago de todo el día de este ayudante';
+        pago.onclick = () => abrirPago(registro);
+        acciones.appendChild(pago);
+      }
       const borrar = document.createElement('button');
       borrar.type = 'button';
       borrar.className = 'borrar';
       borrar.textContent = 'Borrar';
       borrar.onclick = () => borrarFichaje(registro);
-      acciones.append(editar, validar, pago, borrar);
+      acciones.appendChild(borrar);
       fila.appendChild(acciones);
       listaJornadas.appendChild(fila);
     });
@@ -440,7 +454,7 @@
     mensajePago.textContent = 'Cargando pago...';
     mensajePago.className = 'mensaje';
     document.querySelector('#control-pago-fichaje-id').value = registro.id;
-    document.querySelector('#control-pago-contexto').textContent = `${registro.nombreAyudante} · ${mostrarFecha(registro.fecha)} · ${registro.obra || 'Sin obra'}`;
+    document.querySelector('#control-pago-contexto').textContent = `${registro.nombreAyudante} · ${mostrarFecha(registro.fecha)}`;
     dialogoPago.showModal();
     try {
       const pago = await respuestaOk(await apiFetch(`/fichajes/${registro.id}/pago`), 'No se pudo cargar el pago');

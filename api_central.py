@@ -1746,7 +1746,7 @@ def listar_jornadas_faenas(
     usuario=Depends(administrador),
 ):
     consulta = (
-        "SELECT j.id, j.faena_id, j.fecha, f.cliente, f.obra "
+        "SELECT j.id, j.faena_id, j.fecha, j.importe, f.cliente, f.obra "
         "FROM jornadas_faenas AS j "
         "JOIN faenas AS f ON f.id = j.faena_id"
     )

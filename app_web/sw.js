@@ -1,4 +1,4 @@
-const CACHE = 'alucarpin-app-v42-cobro-total-faenas';
+const CACHE = 'alucarpin-app-v49-ayudantes-mi-control';
 const ARCHIVOS = [
   '/app/login.html',
   '/app/administrador.html',
@@ -10,6 +10,8 @@ const ARCHIVOS = [
   '/app/catalogo.js',
   '/app/inicio.html',
   '/app/mi_control.html',
+  '/app/mi_control.html?grupo=alucarpin',
+  '/app/mi_control.html?grupo=faena',
   '/app/ayudantes_control.js',
   '/app/costes_dia.js',
   '/app/agenda.html',

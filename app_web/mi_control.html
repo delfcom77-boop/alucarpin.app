@@ -73,6 +73,16 @@
     .segmento { display: inline-flex; justify-self: start; border: 1px solid #b9c4c2; border-radius: 8px; overflow: hidden; }
     .segmento button { min-height: 38px; min-width: 64px; border-radius: 0; background: #fff; color: #223238; }
     .segmento button[aria-pressed="true"] { background: #293f4a; color: #fff; }
+    .grupo-trabajo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grupo-trabajo button { display: grid; align-content: center; gap: 4px; min-height: 76px; padding: 10px 6px; border: 2px solid #b9c4c2; background: #fff; color: #223238; font-size: clamp(0.95rem, 4.6vw, 1.1rem); overflow-wrap: normal; }
+    .grupo-trabajo button span { font-size: 0.8rem; font-weight: 400; color: #5d6b6f; }
+    .grupo-trabajo button[aria-pressed="true"] { border-color: #293f4a; background: #293f4a; color: #fff; }
+    #grupo-faenas[aria-pressed="true"] { border-color: #174b82; background: #174b82; }
+    .grupo-trabajo button[aria-pressed="true"] span { color: #e6eceb; }
+    .subtipo-trabajo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #b9c4c2; border-radius: 8px; overflow: hidden; }
+    .subtipo-trabajo button { min-height: 44px; padding: 6px 4px; border-radius: 0; background: #fff; color: #223238; font-size: clamp(0.85rem, 4vw, 1rem); overflow-wrap: normal; }
+    .subtipo-trabajo button + button { border-left: 1px solid #b9c4c2; }
+    .subtipo-trabajo button[aria-pressed="true"] { background: #293f4a; color: #fff; }
     .ayudantes-detalle { display: grid; gap: 8px; min-width: 0; }
     .fichas-ayudantes { display: flex; flex-wrap: wrap; gap: 6px; }
     .ficha-ayudante { min-height: 36px; padding: 6px 12px; border: 1px solid #b9c4c2; border-radius: 18px; background: #fff; color: #223238; font-weight: 600; }
@@ -92,6 +102,10 @@
     .nuevo-ayudante-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 4px; }
     .nuevo-ayudante-fila input, .nuevo-ayudante-fila button { min-height: 40px; padding: 6px 10px; }
     @media (max-width: 560px) { .fila { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 360px) {
+      .subtipo-trabajo { grid-template-columns: minmax(0, 1fr); }
+      .subtipo-trabajo button + button { border-left: 0; border-top: 1px solid #b9c4c2; }
+    }
   </style>
 </head>
 <body>
@@ -99,28 +113,31 @@
     <header><h1>Mi control</h1><p>Mis trabajos, ingresos y calendario</p></header>
     <nav><a href="/app/inicio.html">Volver al menú</a></nav>
     <nav class="gestion-atajos" aria-label="Apartados de Mi control">
-      <a href="#trabajos">Mis trabajos y días</a>
+      <a href="#registrar-dia">Registrar día</a>
+      <a href="#mis-trabajos">Mis trabajos</a>
       <a href="#ayudantes">Ayudantes</a>
+      <a href="#gastos">Gastos</a>
       <a href="#faenas">Faenas a terceros</a>
       <a href="#presupuestos">Presupuestos</a>
-      <a href="#gastos">Gastos</a>
-      <a href="/app/remates.html">Remates</a>
-    </nav>
-    <nav class="gestion-atajos" aria-label="Otras herramientas de gestión">
-      <a href="/app/resumen.html">Resumen de gestión</a>
-      <a href="/app/agenda.html">Agenda y citas</a>
-      <a href="/app/tareas.html">Tareas</a>
-      <a href="/app/almacen.html">Almacén</a>
-      <a href="/app/alarmas.html">Alarmas</a>
     </nav>
     <p id="mensaje-gestion" class="mensaje" role="status" aria-live="polite"></p>
     <div id="control-personal">
-    <section>
+    <section id="registrar-dia">
       <h2>Registrar trabajo y mi día</h2>
-      <p>Elige una obra existente o crea una nueva. Guardar registra tu día y, si vinieron, el coste de tus ayudantes (pendiente de pago).</p>
+      <p>Elige ALUCARPIN o FAENAS A 3º, el trabajo y el día. Guardar registra tu día y, si vinieron, el coste de tus ayudantes (pendiente de pago).</p>
       <form id="formulario">
-        <div class="fila"><label>Tipo <select id="tipo"><option value="faena">Faena a terceros</option><option value="presupuesto">Presupuesto</option><option value="reparacion">Reparación</option><option value="alucarpin">Alucarpin · trabajo interno</option></select></label><label>Día trabajado <input id="fecha-inicio" type="date" required></label></div>
-        <label>Trabajo <select id="trabajo-destino" disabled><option value="">Cargando trabajos…</option></select></label>
+        <div class="grupo-trabajo" role="group" aria-label="¿Para quién es el trabajo?">
+          <button id="grupo-alucarpin" type="button" aria-pressed="false">ALUCARPIN<span>Presupuestos, reparaciones y trabajo interno</span></button>
+          <button id="grupo-faenas" type="button" aria-pressed="true">FAENAS A 3º<span>Días trabajados para otros</span></button>
+        </div>
+        <div id="subtipo-alucarpin" class="subtipo-trabajo" role="group" aria-label="Tipo de trabajo de Alucarpin" hidden>
+          <button type="button" data-tipo="presupuesto" aria-pressed="false">Presupuesto</button>
+          <button type="button" data-tipo="reparacion" aria-pressed="false">Reparación</button>
+          <button type="button" data-tipo="alucarpin" aria-pressed="false">Trabajo interno</button>
+        </div>
+        <label hidden>Tipo <select id="tipo"><option value="faena">Faena a terceros</option><option value="presupuesto">Presupuesto</option><option value="reparacion">Reparación</option><option value="alucarpin">Alucarpin · trabajo interno</option></select></label>
+        <div class="fila"><label>Día trabajado <input id="fecha-inicio" type="date" required></label><label id="precio-dia-campo">Precio de este día (€) <input id="precio-dia" type="number" min="0.01" max="10000" step="0.01" value="400" inputmode="decimal" required></label></div>
+        <label><span id="etiqueta-trabajo">Faena</span> <select id="trabajo-destino" disabled><option value="">Cargando trabajos…</option></select></label>
         <p id="aviso-alucarpin" hidden>Actividad interna no facturable: cuenta como día trabajado, sin generar cobros pendientes. Puedes registrar varias actividades en el mismo día; el calendario lo cuenta una sola vez.</p>
         <label>Cliente <input id="cliente" required></label>
         <div class="fila"><label>Obra o reparación <input id="obra" required></label><label>Dirección / ubicación <input id="ubicacion"></label></div>
@@ -162,13 +179,13 @@
       <p id="costes-actividades"></p><p id="costes-resumen"></p><p role="status" aria-live="polite"></p>
       <div class="lista" role="region" tabindex="0" aria-label="Gastos diarios de ayudantes"><table><thead><tr><th>Ayudante</th><th>Sitios del día</th><th>Gasto diario</th><th>Pago</th><th>Imputar gasto</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <section>
+    <section id="mis-trabajos">
       <h2>Mis trabajos</h2>
       <p>En faenas con un total acordado, ese importe incluye el IVA y no cambia al registrar días. Se modifica en Faenas a terceros; Registrar cobro guarda el saldo completo como movimiento, con desglose con IVA y en efectivo.</p>
       <p>Si parte del presupuesto pertenece a otro autónomo, el importe y los cobros del listado muestran solo tu parte. En «Ver ficha» puedes consultar el total global y los cobros ajenos, excluidos de tus ingresos.</p>
       <p>La ejecución y el cobro son independientes. Los cobros de faenas se calculan con sus pagos registrados y sincronizados; los presupuestos solo generan recordatorios cuando están aceptados. Terminar una obra no registra un cobro.</p>
       <div class="fila">
-        <label>Mostrar tipo <select id="filtro-tipo-trabajos"><option value="">Todos</option><option value="faena">Faenas</option><option value="presupuesto">Presupuestos</option><option value="reparacion">Reparaciones</option><option value="alucarpin">Alucarpin</option></select></label>
+        <label>Mostrar tipo <select id="filtro-tipo-trabajos"><option value="">Todos</option><option value="faena">Faenas a 3º</option><optgroup label="Alucarpin"><option value="grupo-alucarpin">Todo Alucarpin</option><option value="presupuesto">Presupuestos</option><option value="reparacion">Reparaciones</option><option value="alucarpin">Trabajo interno</option></optgroup></select></label>
         <label>Buscar cliente <input id="filtro-cliente-trabajos" type="search" placeholder="Ej.: Alucarpin Samitier"></label>
         <label>Buscar obra <input id="filtro-obra-trabajos" type="search" placeholder="Ej.: Mercedes"></label>
       </div>
@@ -196,6 +213,7 @@
     <section id="apartado-ayudantes" data-gestion="ayudantes" hidden>
       <h2>Control de ayudantes</h2>
       <p>Registra ayudantes al guardar un trabajo y gestiona aquí sus fichajes y pagos. En el apartado Ayudantes solo se consultan y exportan.</p>
+      <p>Cada ayudante cobra por día, no por obra. El importe y el pago aparecen una sola vez por ayudante y fecha, aunque tenga varios fichajes. No se asignan a la obra de esa fila.</p>
       <div class="fila">
         <label>Ayudante <select id="control-filtro-ayudante"><option value="">Todos</option></select></label>
         <label>Tipo de trabajo
@@ -220,7 +238,7 @@
       <p id="control-ayudantes-resumen" class="mensaje" role="status" aria-live="polite">Cargando jornadas...</p>
       <div class="lista-general">
         <table>
-          <thead><tr><th>Fecha</th><th>Ayudante</th><th>Tipo</th><th>Cliente</th><th>Obra</th><th>Importe</th><th>Pagado</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Ayudante</th><th>Tipo</th><th>Cliente</th><th>Obra</th><th>Importe del día</th><th>Pagado del día</th><th>Estado del pago</th><th>Acciones</th></tr></thead>
           <tbody id="control-lista-jornadas"><tr><td colspan="9">Cargando...</td></tr></tbody>
         </table>
       </div>
@@ -395,12 +413,13 @@
     </dialog>
     <dialog id="control-dialogo-pago-ayudante">
       <form id="control-formulario-pago-ayudante">
-        <h2>Pago de jornada</h2>
+        <h2>Pago del día del ayudante</h2>
         <input id="control-pago-fichaje-id" type="hidden">
         <p id="control-pago-contexto"></p>
+        <p>Este pago corresponde al día completo, aunque haya trabajado en varias obras. Introduce el total abonado, no un pago adicional.</p>
         <div class="fila">
-          <label>Importe acordado (€) <input id="control-pago-importe" type="number" min="0" step="0.01" required></label>
-          <label>Importe pagado (€) <input id="control-pago-pagado" type="number" min="0" step="0.01" required></label>
+          <label>Importe acordado del día (€) <input id="control-pago-importe" type="number" min="0" step="0.01" required></label>
+          <label>Total pagado del día (€) <input id="control-pago-pagado" type="number" min="0" step="0.01" required></label>
         </div>
         <label>Forma de pago <select id="control-pago-forma"><option>Efectivo</option><option>Transferencia</option></select></label>
         <p id="control-pago-mensaje" class="mensaje" role="status" aria-live="polite"></p>
@@ -431,6 +450,14 @@
     const listaImportesAyudantes = document.querySelector('#ayudantes-importes');
     const totalAyudantes = document.querySelector('#total-ayudantes');
     const IMPORTE_AYUDANTE = 50;
+    const PRECIO_DIA = 400;
+    const TIPOS_ALUCARPIN = ['presupuesto', 'reparacion', 'alucarpin'];
+    const grupoAlucarpin = document.querySelector('#grupo-alucarpin');
+    const grupoFaenas = document.querySelector('#grupo-faenas');
+    const subtipoAlucarpin = document.querySelector('#subtipo-alucarpin');
+    const precioDia = document.querySelector('#precio-dia');
+    let tipoAlucarpin = 'presupuesto';
+    let clavePrecioDia = null;
     const formatoEuros = new Intl.NumberFormat('es-ES', {style: 'currency', currency: 'EUR'});
     const ayudantesElegidos = new Map();
     let trabajosDisponibles = [];
@@ -614,7 +641,7 @@
         return;
       }
       destinoTrabajo.required = false;
-      destinoTrabajo.replaceChildren(new Option('Crear trabajo nuevo', ''));
+      destinoTrabajo.replaceChildren(new Option({ faena: 'Crear faena nueva', presupuesto: 'Crear presupuesto nuevo', reparacion: 'Crear reparación nueva' }[tipo.value] || 'Crear trabajo nuevo', ''));
       trabajosDisponibles.filter(t => t.tipo === tipo.value).forEach(t => {
         const opcion = document.createElement('option');
         opcion.value = `${t.origen}:${t.origen_id}`;
@@ -647,8 +674,38 @@
       avisoDestinoCosteAyudantes.hidden = !interno;
       destinoCosteAyudantes.disabled = !trabajosCargados || !interno;
     }
+    function marcarTipo() {
+      const faena = tipo.value === 'faena';
+      if (!faena) tipoAlucarpin = tipo.value;
+      grupoFaenas.setAttribute('aria-pressed', String(faena));
+      grupoAlucarpin.setAttribute('aria-pressed', String(!faena));
+      subtipoAlucarpin.hidden = faena;
+      subtipoAlucarpin.querySelectorAll('button').forEach(boton => boton.setAttribute('aria-pressed', String(boton.dataset.tipo === tipo.value)));
+      document.querySelector('#etiqueta-trabajo').textContent = { faena: 'Faena', presupuesto: 'Presupuesto', reparacion: 'Reparación', alucarpin: 'Actividad' }[tipo.value];
+    }
+    function actualizarPrecioDia(seleccionado) {
+      const faena = tipo.value === 'faena';
+      document.querySelector('#precio-dia-campo').hidden = !faena;
+      precioDia.disabled = !faena;
+      const clave = faena ? destinoTrabajo.value : null;
+      if (clave === clavePrecioDia) return;
+      clavePrecioDia = clave;
+      const ultimoDia = seleccionado && jornadasFaenas
+        .filter(j => j.faena_id === seleccionado.origen_id && Number(j.importe) > 0)
+        .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
+      precioDia.value = ultimoDia ? Number(ultimoDia.importe) : PRECIO_DIA;
+    }
+    function elegirTipo(valor) {
+      tipo.value = valor;
+      actualizarDestinos();
+    }
+    grupoFaenas.onclick = () => elegirTipo('faena');
+    grupoAlucarpin.onclick = () => elegirTipo(tipoAlucarpin);
+    subtipoAlucarpin.querySelectorAll('button').forEach(boton => { boton.onclick = () => elegirTipo(boton.dataset.tipo); });
     function actualizarTrabajo() {
       const seleccionado = trabajosDisponibles.find(t => `${t.origen}:${t.origen_id}` === destinoTrabajo.value);
+      marcarTipo();
+      actualizarPrecioDia(seleccionado);
       const cliente = document.querySelector('#cliente');
       const interno = tipo.value === 'alucarpin';
       document.querySelector('#aviso-alucarpin').hidden = !interno;
@@ -942,7 +999,8 @@
       const filas = [...cuerpo.querySelectorAll('tr[data-tipo]')];
       let visibles = 0;
       filas.forEach(fila => {
-        const coincide = (!tipoSeleccionado || fila.dataset.tipo === tipoSeleccionado)
+        const coincide = (!tipoSeleccionado || fila.dataset.tipo === tipoSeleccionado
+            || (tipoSeleccionado === 'grupo-alucarpin' && TIPOS_ALUCARPIN.includes(fila.dataset.tipo)))
           && (!clienteBuscado || fila.dataset.cliente.includes(clienteBuscado))
           && (!obraBuscada || fila.dataset.obra.includes(obraBuscada))
           && (!obraDesdeAlarma || fila.dataset.origen === obraDesdeAlarma.origen && fila.dataset.origenId === obraDesdeAlarma.id);
@@ -1052,6 +1110,7 @@
         ubicacion: document.querySelector('#ubicacion').value, poblacion: document.querySelector('#poblacion').value,
         observaciones: document.querySelector('#observaciones').value,
         num_presupuesto: seleccionado || tipo.value === 'alucarpin' ? null : document.querySelector('#numero-presupuesto').value || null,
+        precio_dia: tipo.value === 'faena' ? Number(precioDia.value) : null,
         ayudantes: ayudantesSeleccionados,
         importe_ayudante: IMPORTE_AYUDANTE,
         importes_ayudantes: importesAyudantes,
@@ -1075,6 +1134,7 @@
         guardado = true;
         solicitudPendiente = null;
         formulario.reset();
+        clavePrecioDia = null;
         limpiarAyudantes();
         tipo.value = datos.tipo;
         document.querySelector('#fecha-inicio').value = fechaLocalHoy();
@@ -1096,13 +1156,20 @@
         const textoAyudantes = datos.ayudantes.length
           ? ` Ayudantes: ${datos.ayudantes.length} · ${formatoEuros.format(totalAyudantesGuardado)} imputado a ${textoDestinoAyudantes}, pendiente de pago.`
           : '';
-        mensaje.textContent = (datos.tipo === 'alucarpin' ? 'Actividad de Alucarpin guardada en tu día y calendario, sin generar cobros propios.' : 'Trabajo y día guardados. Ya aparecen en tu listado y calendario. Para otro día, puedes mantener este trabajo seleccionado.') + textoAyudantes;
+        mensaje.textContent = (datos.tipo === 'alucarpin' ? 'Actividad de Alucarpin guardada en tu día y calendario, sin generar cobros propios.' : `Trabajo y día guardados${datos.precio_dia ? ` (${formatoEuros.format(datos.precio_dia)} este día)` : ''}. Ya aparecen en tu listado y calendario. Para otro día, puedes mantener este trabajo seleccionado.`) + textoAyudantes;
         mensaje.className = 'mensaje exito';
       } catch (error) {
         mensaje.textContent = guardado ? `Día guardado, pero no se pudo actualizar la pantalla: ${error.message}. Recarga; no lo crees de nuevo.` : `${error.message} No cambies el formulario si quieres reintentar el mismo registro.`;
         mensaje.className = 'mensaje error';
       } finally { guardar.disabled = false; }
     };
+    const grupoInicial = parametrosAlarma.get('grupo');
+    if (grupoInicial === 'alucarpin') elegirTipo(tipoAlucarpin);
+    else if (grupoInicial === 'faena') elegirTipo('faena');
+    else if (grupoInicial !== null) {
+      mensaje.textContent = 'El acceso no indica un grupo válido. Elige ALUCARPIN o FAENAS A 3º.';
+      mensaje.className = 'mensaje error';
+    }
     document.querySelector('#fecha-inicio').value = fechaLocalHoy();
     document.querySelector('#fecha-inicio').max = fechaLocalHoy();
     cargarTrabajos().catch(error => { mensaje.textContent = error.message; mensaje.className = 'mensaje error'; });

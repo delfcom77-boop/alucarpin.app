@@ -492,8 +492,10 @@
       document.querySelectorAll('[data-gestion]').forEach(seccion => {
         seccion.hidden = seccion.dataset.gestion !== apartado;
       });
+      const apartadoPersonal = ['#registrar-dia', '#mis-trabajos'].includes(location.hash)
+        ? location.hash : '#registrar-dia';
       document.querySelectorAll('.gestion-atajos a').forEach(enlace => {
-        if (enlace.hash === (gestion ? location.hash : '#trabajos')) enlace.setAttribute('aria-current', 'page');
+        if (enlace.hash === (gestion ? location.hash : apartadoPersonal)) enlace.setAttribute('aria-current', 'page');
         else enlace.removeAttribute('aria-current');
       });
       const refrescarTrabajos = !gestion && anterior;

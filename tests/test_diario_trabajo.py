@@ -45,7 +45,7 @@ class DiarioTrabajoTests(unittest.TestCase):
                   estado_revision TEXT, importe REAL DEFAULT 0, estado_cobro TEXT DEFAULT 'No cobrado', cuenta_uid TEXT,
                   creado_en TEXT DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE jornadas_faenas (id INTEGER PRIMARY KEY, faena_id INTEGER REFERENCES faenas,
-                  fecha TEXT, UNIQUE(faena_id,fecha));
+                  fecha TEXT, importe REAL NOT NULL DEFAULT 400, UNIQUE(faena_id,fecha));
                 CREATE TABLE jornadas_propias (id INTEGER PRIMARY KEY,
                   presupuesto_id INTEGER REFERENCES presupuestos, trabajo_id INTEGER REFERENCES trabajos_propios,
                   fecha TEXT, UNIQUE(presupuesto_id,fecha), UNIQUE(trabajo_id,fecha));
@@ -104,6 +104,20 @@ class DiarioTrabajoTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT precio FROM faenas").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT presupuesto_final FROM presupuestos").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT importe FROM trabajos_propios").fetchone()[0], 0)
+
+    def test_precio_dia_de_faena_nueva_y_existente(self):
+        nueva = self.guardar(self.datos(precio_dia=380))
+        self.guardar(self.datos(origen="faena", origen_id=nueva["origen_id"], fecha="2026-10-02", precio_dia=420))
+        self.guardar(self.datos(origen="faena", origen_id=nueva["origen_id"], fecha="2026-10-03"))
+        with self.conexion() as db:
+            self.assertEqual(db.execute("SELECT precio FROM faenas").fetchone()[0], 380)
+            self.assertEqual(
+                [tuple(f) for f in db.execute("SELECT fecha, importe FROM jornadas_faenas ORDER BY fecha")],
+                [("2026-10-01", 380), ("2026-10-02", 420), ("2026-10-03", 400)],
+            )
+        for tipo in ("presupuesto", "reparacion", "alucarpin"):
+            respuesta = self.client.post("/registro-dia", json=self.datos(tipo, precio_dia=400))
+            self.assertEqual(respuesta.status_code, 422, tipo)
 
     def test_otro_dia_reutiliza_cada_tipo_sin_crear_otra_obra(self):
         for tipo, tabla in (("faena", "faenas"), ("presupuesto", "presupuestos"), ("reparacion", "trabajos_propios")):

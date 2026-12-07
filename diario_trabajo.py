@@ -27,6 +27,7 @@ class RegistroDia(BaseModel):
     poblacion: str = Field(default="", max_length=160)
     observaciones: str = Field(default="", max_length=2000)
     num_presupuesto: str | None = Field(default=None, max_length=160)
+    precio_dia: float | None = Field(default=None, gt=0, le=10000)
     ayudantes: list[int] = Field(default_factory=list, max_length=20)
     importe_ayudante: float = Field(default=50, gt=0, le=10000)
     importes_ayudantes: dict[int, float] = Field(default_factory=dict, max_length=20)
@@ -44,6 +45,8 @@ class RegistroDia(BaseModel):
             raise ValueError("Hay importes de ayudantes no seleccionados.")
         if any(not 0 < importe <= 10000 for importe in self.importes_ayudantes.values()):
             raise ValueError("El importe de cada ayudante debe estar entre 0,01 y 10.000 €.")
+        if self.precio_dia is not None and self.tipo != "faena":
+            raise ValueError("El precio del día solo se usa en faenas a terceros.")
         if self.tipo == "alucarpin":
             if self.origen is not None or self.origen_id is not None or self.num_presupuesto:
                 raise ValueError("Alucarpin es una actividad interna, no una obra ni un presupuesto.")
@@ -166,8 +169,10 @@ def crear_diario(conexion, administrador):
     @router.post("/registro-dia", status_code=201)
     def registrar(datos: RegistroDia, usuario=Depends(administrador)):
         solicitud = str(datos.solicitud_id)
+        # Sin precio se conserva la huella previa para que los reintentos antiguos sigan siendo idempotentes.
         contenido = hashlib.sha256(json.dumps(
-            datos.model_dump(mode="json"), sort_keys=True, ensure_ascii=True
+            datos.model_dump(mode="json", exclude={"precio_dia"} if datos.precio_dia is None else None),
+            sort_keys=True, ensure_ascii=True,
         ).encode()).hexdigest()
         with conexion_diario() as db:
             if hasattr(db, "db"):
@@ -219,8 +224,8 @@ def crear_diario(conexion, administrador):
                 if origen == "faena":
                     trabajo = db.execute(
                         "INSERT INTO faenas (cliente, obra, fecha, ubicacion, poblacion, precio, ayudantes, estado_revision) "
-                        "VALUES (?, ?, ?, ?, ?, 0, 'No', 'Pendiente de revisar') RETURNING id",
-                        (cliente, obra, fecha, ubicacion, poblacion),
+                        "VALUES (?, ?, ?, ?, ?, ?, 'No', 'Pendiente de revisar') RETURNING id",
+                        (cliente, obra, fecha, ubicacion, poblacion, datos.precio_dia or 0),
                     ).fetchone()
                 elif origen == "presupuesto":
                     numero = (datos.num_presupuesto or "").strip() or None
@@ -260,10 +265,15 @@ def crear_diario(conexion, administrador):
                 ("jornadas_propias", "presupuesto_id" if origen == "presupuesto" else "trabajo_id")
             )
             if tipo != "alucarpin":
+                columnas_dia, valores_dia = [columna, "fecha"], [ident, datos.fecha.isoformat()]
+                if datos.precio_dia is not None:
+                    columnas_dia.append("importe")
+                    valores_dia.append(datos.precio_dia)
                 dia = db.execute(
-                    f"INSERT INTO {tabla_dias} ({columna}, fecha) VALUES (?, ?) "
+                    f"INSERT INTO {tabla_dias} ({', '.join(columnas_dia)}) "
+                    f"VALUES ({', '.join('?' for _ in valores_dia)}) "
                     f"ON CONFLICT ({columna}, fecha) DO NOTHING RETURNING fecha",
-                    (ident, datos.fecha.isoformat()),
+                    valores_dia,
                 ).fetchone()
                 if not dia:
                     raise HTTPException(409, "Ya has registrado ese día en este trabajo. No se ha duplicado.")

@@ -36,12 +36,12 @@
         else { gasto += coste.importe; pagado += coste.importe_pagado; pendiente += coste.pendiente; estimadas += !coste.registrado; }
         const fila = document.createElement('tr');
         const textos = [coste.proveedor, coste.lugares.join(' | '), euros(coste.importe),
-          coste.revision ? 'Revisar pagos duplicados' : `${coste.estado_pago} · Pagado ${euros(coste.importe_pagado)} · Pendiente ${euros(coste.pendiente)}${!coste.registrado ? ' · Estimación; sin pago registrado' : ''}`];
+          `${coste.revision ? 'Revisar pagos duplicados' : `${coste.estado_pago} · Pagado ${euros(coste.importe_pagado)} · Pendiente ${euros(coste.pendiente)}${!coste.registrado ? ' · Estimación; sin pago registrado' : ''}`}${coste.imputacion ? '' : ' · Pendiente de asignar'}`];
         for (const t of textos) { const td = document.createElement('td'); td.textContent = t; fila.append(td); }
         const acciones = document.createElement('td');
         const select = document.createElement('select');
         select.setAttribute('aria-label', `Destino del gasto de ${coste.proveedor}`);
-        select.add(new Option('Sin imputar · elegir destino', ''));
+        select.add(new Option(coste.imputacion ? 'Elegir otro destino' : 'Pendiente de asignar · elegir destino', ''));
         for (const destino of datos.destinos) select.add(new Option(destino.nombre, clave(destino)));
         if (coste.imputacion) {
           const i = coste.imputacion;
@@ -49,7 +49,7 @@
         }
         const guardar = document.createElement('button');
         guardar.type = 'button';
-        guardar.textContent = 'Guardar destino';
+        guardar.textContent = coste.imputacion ? 'Cambiar a…' : 'Asignar a…';
         guardar.onclick = async () => {
           const destino = datos.destinos.find(d => clave(d) === select.value);
           if (!destino) { mensaje.textContent = 'Selecciona Alucarpin o una obra para imputar el gasto.'; return; }

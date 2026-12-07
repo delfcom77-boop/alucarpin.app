@@ -262,6 +262,56 @@
       comprobar(filtrarTipoControl('presupuesto_aceptado') === 2, 'Separa aceptados por id o número de presupuesto');
       comprobar(filtrarTipoControl('presupuesto_pendiente') === 1, 'Mantiene visibles los presupuestos pendientes');
       comprobar(filtrarTipoControl('pendiente') === 2, 'Incluye todos los fichajes sin destino aunque tengan tipo indicado');
+
+      filtroTipoControl.value = '';
+      m.registros = Array.from({ length: 4 }, (_, indice) => ({
+        ...original, id: 20 + indice, ayudante_id: 1, fecha: '2026-10-20',
+        tipo_destino: 'faena', faena_id_vinculada: 25 + indice, obra: `Obra ${indice + 1}`,
+      }));
+      const resumenControl = () => md.querySelector('#control-ayudantes-resumen').textContent;
+      const filasControl = () => [...md.querySelectorAll('#control-lista-jornadas tr')];
+      const importeVisible = () => filasControl()
+        .map(fila => Number.parseFloat(fila.cells[5].textContent))
+        .filter(Number.isFinite).reduce((total, importe) => total + importe, 0);
+      const botonesControl = texto => [...md.querySelectorAll('#control-lista-jornadas button')]
+        .filter(boton => boton.textContent === texto);
+      await m.AlucarpinControlAyudantes.cargar();
+      comprobar(resumenControl() === '4 fichajes · 1 día de ayudante · 0 pendientes de pago · 1 parcial',
+        'Cuatro sitios del mismo ayudante y fecha cuentan un dia y un pago parcial');
+      comprobar(importeVisible() === 50 && botonesControl('Pago').length === 1,
+        'Cuatro sitios a 50 euros diarios muestran 50, no 200, y un unico pago');
+      comprobar(filasControl().length === 4 && botonesControl('Editar').length === 4,
+        'Conserva los cuatro trabajos y permite corregir cada uno');
+
+      m.registros.push({ ...m.registros[0], id: 24, fecha: '2026-10-21' });
+      await m.AlucarpinControlAyudantes.cargar();
+      comprobar(resumenControl() === '5 fichajes · 2 días de ayudantes · 0 pendientes de pago · 2 parciales'
+        && importeVisible() === 100 && botonesControl('Pago').length === 2,
+      'El mismo ayudante en dos fechas conserva dos costes diarios');
+
+      const fetchControlOriginal = m.fetch;
+      m.fetch = (url, opciones) => {
+        if (url === '/ayudantes') return Promise.resolve(new m.Response(
+          '[{"id":1,"nombre":"Dani","activo":1},{"id":2,"nombre":"Ana","activo":1}]'
+        ));
+        if (url === '/ayudantes/2/fichajes') return Promise.resolve(new m.Response(JSON.stringify([
+          { ...m.registros[0], id: 25, ayudante_id: 2 },
+        ])));
+        if (url.startsWith('/ayudantes/2/jornadas-pago')) return Promise.resolve(new m.Response(JSON.stringify([{
+          fecha: '2026-10-20', pago: { importe: 50, importe_pagado: 0, estado_pago: 'No pagado' }, revision: false,
+        }])));
+        return fetchControlOriginal(url, opciones);
+      };
+      await m.AlucarpinControlAyudantes.cargar();
+      comprobar(resumenControl() === '6 fichajes · 3 días de ayudantes · 1 pendiente de pago · 2 parciales'
+        && importeVisible() === 150 && botonesControl('Pago').length === 3,
+      'Dos ayudantes en la misma fecha mantienen su propio coste diario');
+      md.querySelector('#control-filtro-hasta').value = '2026-10-20';
+      md.querySelector('#control-filtro-hasta').dispatchEvent(new m.Event('change'));
+      comprobar(resumenControl() === '5 fichajes · 2 días de ayudantes · 1 pendiente de pago · 1 parcial'
+        && importeVisible() === 100, 'Los filtros cuentan solo los dias visibles sin multiplicar sitios');
+      md.querySelector('#control-filtro-hasta').value = '';
+      m.fetch = fetchControlOriginal;
       m.registros = [];
       m.diasPanel = [];
       await m.AlucarpinControlAyudantes.cargar();

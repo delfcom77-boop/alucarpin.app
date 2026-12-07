@@ -76,18 +76,42 @@ id (INTEGER) | nombre (TEXT) | activo (INTEGER)
 El ayudante registra fecha, tipo de destino, cliente, obra y ubicacion manualmente,
 sin necesitar el catalogo ni crear obras provisionales. Los fichajes sin IDs de
 destino quedan pendientes de vincular, aunque tengan un tipo declarado.
-El administrador los asigna desde el listado de Ayudantes mediante
+El administrador los asigna desde Mi control > Ayudantes mediante
 `PATCH /fichajes/{id}` con `obra_catalogo` (referencia del catalogo); un valor
 `null` explicito permite desvincularlos. Se conserva el mismo fichaje y su pago.
 Las referencias de catalogo anteriores siguen admitidas por compatibilidad.
 
-El menu principal del administrador incluye un panel resumen de trabajos, cobros, pagos diarios de ayudantes y agenda. Usa `GET /panel-resumen`, no modifica registros y distingue dias sin pago registrado de deudas con importe conocido.
+El menu principal del administrador destaca **Mi control**, con accesos a
+**ALUCARPIN** y **FAENAS A 3º** que abren el formulario con el grupo seleccionado.
+El resto se agrupa en Ayudantes y gastos, Organizacion, Material y Gestion.
+El acceso Ayudantes abre Mi control > Ayudantes; el panel anterior sigue
+disponible en `/app/administrador.html` para sus enlaces existentes.
+Los accesos solo cambian la navegacion; no registran dias, gastos ni pagos.
+El Resumen de gestion conserva su acceso con contrasena privada y usa
+`GET /panel-resumen` para consultar trabajos, cobros, pagos diarios de ayudantes
+y agenda. Distingue dias sin pago registrado de deudas con importe conocido.
+
+Mi control mantiene una sola barra para Registrar dia, Mis trabajos, Ayudantes,
+Gastos, Faenas a terceros y Presupuestos. Agenda, tareas, alarmas, almacen,
+remates y resumen se abren desde el menu principal.
 
 Mi control permite abrir una ficha de obra (`GET /obras/{origen}/{id}`) con datos vinculados, jornadas, gastos y cobros; se imprime localmente para guardar PDF. Los trabajos y los listados de Ayudantes se exportan a CSV respetando sus filtros. `app_web/exportar.js` comparte el escape CSV y la proteccion contra formulas; los pagos diarios no se suman como coste por obra.
+
+Al registrar una actividad interna de Alucarpin en Mi control, el coste de sus
+ayudantes puede quedarse como gasto general o imputarse a un presupuesto o
+reparacion existente. Las mediciones o presupuestos aun no creados permanecen
+como gasto general; el registro del dia y la imputacion se guardan en una sola
+transaccion.
 
 El calendario de trabajo usa solo dias registrados por el administrador: `jornadas_faenas` para terceros y `jornadas_propias` para presupuestos propios y reparaciones. Mi control permite Registrar dia en ambos tipos. Agenda descarga dos archivos ICS mediante `/calendario-trabajos.ics?tipo=propias|terceros`, para importarlos en dos calendarios de Google con colores distintos. No hay sincronizacion automatica ni se toman fechas de fichajes de ayudantes. Citas y recordatorios se exportan aparte por `/calendario.ics`.
 
 #### `pagos_jornadas`
+
+Mi control > Ayudantes conserva cada fichaje, pero cuenta los dias y sus estados
+de pago una sola vez por ayudante y fecha. El importe y el boton de pago aparecen
+solo en la primera fila visible de ese dia; las demas indican "Mismo dia".
+Cuatro sitios a 50 EUR por dia suponen un unico coste de 50 EUR, no 200 EUR.
+Cambiar de filtro no reparte ese coste entre las obras ni modifica el pago.
 
 La app resuelve los pagos por ayudante y fecha (una jornada, incluidos fines de semana), manteniendo los registros historicos vinculados a fichajes. El pago diario es la referencia aunque se abone por semana; los gastos de obra asociados no se suman como otro pago al ayudante. Varios pagos diarios del mismo dia requieren revision y no se sobrescriben ni suman automaticamente. Sin pago diario se mantiene la consulta historica de gastos. Las liquidaciones cuentan fechas confirmadas distintas. Los estados de ejecucion se almacenan por separado del cobro en `estados_ejecucion_trabajos`, `estados_ejecucion_faenas` y `estados_ejecucion_presupuestos`; la API crea las tablas al iniciar y su SQL esta en `migracion_estado_ejecucion.sql`. Alarmas incluye faenas y presupuestos aceptados, usando los cobros sincronizados para calcular pendientes, y enlaza a la obra concreta en Mi control.
 Registra el pago de cada jornada de forma independiente de su faena, presupuesto o reparacion. Una jornada puede estar `Pagado` y continuar `Pendiente de revisar` hasta que el administrador valide el trabajo.

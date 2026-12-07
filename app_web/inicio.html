@@ -8,41 +8,81 @@
     :root { font-family: Segoe UI, sans-serif; color: #1d2d34; }
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; background: linear-gradient(180deg, #f5f7f4, #edf2f1); }
-    main { width: min(980px, calc(100% - 24px)); margin: auto; padding: 28px 12px 40px; }
-    header { background: linear-gradient(135deg, #142d31, #1d5e62); color: white; border-radius: 18px; padding: 26px 22px; box-shadow: 0 16px 24px #114e5538; }
-    .eyebrow { display: inline-block; margin-bottom: 10px; padding: 6px 10px; border-radius: 999px; background: #ffffff1f; letter-spacing: .08em; text-transform: uppercase; font-size: .7rem; font-weight: 700; }
-    h1 { margin: 0 0 8px; font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; }
-    header p { margin: 0; font-size: 1.05rem; }
-    .menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
-    .opcion { min-height: 180px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 22px 20px; border-radius: 18px; color: white; text-decoration: none; font-weight: 700; box-shadow: 0 12px 22px #0e292d2e; border: 2px solid #ffffff38; transition: transform .15s ease; }
+    main { width: min(980px, calc(100% - 24px)); margin: auto; padding: 20px 0 32px; }
+    header { background: linear-gradient(135deg, #142d31, #1d5e62); color: white; border-radius: 16px; padding: 20px; }
+    .eyebrow { display: inline-block; margin-bottom: 8px; letter-spacing: .08em; text-transform: uppercase; font-size: .7rem; font-weight: 700; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.15; overflow-wrap: anywhere; }
+    header p { margin: 0; line-height: 1.5; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    .control-principal { margin-top: 16px; padding: 18px; background: white; border: 2px solid #1d8a8d; border-radius: 16px; }
+    .control-principal h2 { margin-bottom: 0; font-size: 1.6rem; }
+    .control-principal h2 a { display: inline-flex; align-items: center; min-height: 44px; color: #0f5f63; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+    .control-principal p { margin: 0 0 14px; line-height: 1.5; }
+    .grupos-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+    .grupo-menu { min-width: 0; padding: 16px; border: 1px solid #d5dfdc; border-radius: 16px; background: #ffffffd9; }
+    .menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .opcion { min-width: 0; min-height: 88px; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 12px; border-radius: 10px; color: white; text-decoration: none; font-weight: 700; border: 1px solid #ffffff38; transition: transform .15s ease; overflow-wrap: anywhere; }
     .opcion:hover { transform: translateY(-2px); }
-    .opcion strong { font-size: clamp(1.35rem, 2vw, 2.1rem); line-height: 1.1; }
-    .opcion span { font-weight: 600; line-height: 1.5; font-size: .98rem; }
-    .control { background: linear-gradient(135deg, #1d8a8d, #0f5f63); }
-    .agenda { background: linear-gradient(135deg, #f28b42, #d75f32); }
-    .ayudantes { background: linear-gradient(135deg, #9b7f42, #6a4c2a); }
+    .opcion strong { font-size: 1.05rem; line-height: 1.25; }
+    .opcion span { font-weight: 400; line-height: 1.4; font-size: .9rem; }
+    .control-principal .opcion { min-height: 110px; }
+    .control-principal .opcion strong { font-size: 1.1rem; }
+    .amplia { grid-column: 1 / -1; }
+    .control { background: linear-gradient(135deg, #14777a, #0f5f63); }
+    .agenda { background: linear-gradient(135deg, #b95328, #9e3f20); }
+    .ayudantes { background: linear-gradient(135deg, #876a34, #6a4c2a); }
     .alarmas { background: linear-gradient(135deg, #864c7e, #5a3158); }
     .remates { background: linear-gradient(135deg, #536f72, #293f4a); }
     .privado { background: linear-gradient(135deg, #315d70, #18393e); }
-    .salir { display: inline-block; margin-top: 24px; color: #a13333; font-weight: 800; text-decoration: none; }
-    a:focus-visible { outline: 3px solid #f28b42; outline-offset: 3px; }
-    @media (max-width: 620px) { .menu { grid-template-columns: 1fr; } .opcion { min-height: 140px; } }
+    .salir { display: inline-flex; align-items: center; min-height: 44px; margin-top: 16px; color: #a13333; font-weight: 800; }
+    a:focus-visible { outline: 3px solid #142d31; outline-offset: 3px; }
+    @media (max-width: 760px) { .grupos-menu { grid-template-columns: 1fr; } }
+    @media (max-width: 380px) { .menu { grid-template-columns: 1fr; } .control-principal .opcion { min-height: 88px; } }
+    @media (prefers-reduced-motion: reduce) { .opcion { transition: none; } .opcion:hover { transform: none; } }
   </style>
 </head>
 <body>
   <main>
-    <header><span class="eyebrow">Panel principal</span><h1>AlucarpinSamitier</h1><p>¿Qué quieres hacer?</p></header>
-    <section class="menu">
-      <a class="opcion privado" href="/app/resumen.html"><strong>Resumen de gestión</strong><span>Acceso con contraseña privada.</span></a>
-      <a class="opcion agenda" href="/app/agenda.html"><strong>Agenda y citas</strong><span>Visitas, reuniones, llamadas y recordatorios.</span></a>
-      <a class="opcion control" href="/app/tareas.html"><strong>Tareas</strong><span>Listado de pendientes y fecha automática al terminarlos.</span></a>
-      <a class="opcion control" href="/app/almacen.html"><strong>Almacén</strong><span>Stock compartido, entradas, salidas y material que falta.</span></a>
-      <a class="opcion control" href="/app/mi_control.html"><strong>Mi control</strong><span>Trabajos propios, reparaciones, presupuestos e ingresos.</span></a>
-      <a class="opcion ayudantes" href="/app/administrador.html"><strong>Ayudantes</strong><span>Fichajes, pagos y liquidaciones del equipo.</span></a>
-      <a class="opcion alarmas" href="/app/alarmas.html"><strong>TODAS LAS ALARMAS</strong><span>Notas, citas y trabajos pendientes.</span></a>
-      <a class="opcion remates" href="/app/remates.html"><strong>Remates</strong><span>Chapas, angulos y bandejas/U por cada faena.</span></a>
-      <a class="opcion remates" href="/app/configuracion.html"><strong>Configuración</strong><span>Gestionar ayudantes, usuarios y copias de seguridad.</span></a>
+    <header><span class="eyebrow">Panel principal</span><h1>AlucarpinSamitier</h1><p>Tu trabajo del día, desde Mi control.</p></header>
+    <section class="control-principal" aria-labelledby="titulo-control">
+      <h2 id="titulo-control"><a href="/app/mi_control.html">Mi control</a></h2>
+      <p>Elige para quién has trabajado.</p>
+      <nav class="menu" aria-label="Entrar a Mi control">
+        <a class="opcion control" href="/app/mi_control.html?grupo=alucarpin"><strong>ALUCARPIN</strong><span>Presupuestos, reparaciones y trabajo interno.</span></a>
+        <a class="opcion control" href="/app/mi_control.html?grupo=faena"><strong>FAENAS A 3º</strong><span>Días y trabajos para otros.</span></a>
+      </nav>
     </section>
+    <div class="grupos-menu">
+      <section class="grupo-menu" aria-labelledby="titulo-ayudantes">
+        <h2 id="titulo-ayudantes">Ayudantes y gastos</h2>
+        <nav class="menu" aria-label="Ayudantes y gastos">
+          <a class="opcion ayudantes" href="/app/mi_control.html#ayudantes"><strong>Ayudantes</strong><span>Consultar jornadas, pagos y liquidaciones.</span></a>
+          <a class="opcion ayudantes" href="/app/mi_control.html#gastos"><strong>Gastos</strong><span>Consultar y registrar gastos.</span></a>
+        </nav>
+      </section>
+      <section class="grupo-menu" aria-labelledby="titulo-organizacion">
+        <h2 id="titulo-organizacion">Organización</h2>
+        <nav class="menu" aria-label="Organización">
+          <a class="opcion agenda" href="/app/agenda.html"><strong>Agenda y citas</strong><span>Visitas, llamadas y recordatorios.</span></a>
+          <a class="opcion control" href="/app/tareas.html"><strong>Tareas</strong><span>Lo que queda por hacer.</span></a>
+          <a class="opcion alarmas amplia" href="/app/alarmas.html"><strong>Todas las alarmas</strong><span>Notas, citas y trabajos pendientes.</span></a>
+        </nav>
+      </section>
+      <section class="grupo-menu" aria-labelledby="titulo-material">
+        <h2 id="titulo-material">Material</h2>
+        <nav class="menu" aria-label="Material">
+          <a class="opcion control" href="/app/almacen.html"><strong>Almacén</strong><span>Stock, entradas, salidas y faltas.</span></a>
+          <a class="opcion remates" href="/app/remates.html"><strong>Remates</strong><span>Chapas, ángulos y bandejas por faena.</span></a>
+        </nav>
+      </section>
+      <section class="grupo-menu" aria-labelledby="titulo-gestion">
+        <h2 id="titulo-gestion">Gestión</h2>
+        <nav class="menu" aria-label="Gestión">
+          <a class="opcion privado" href="/app/resumen.html"><strong>Resumen de gestión</strong><span>Con tu contraseña privada.</span></a>
+          <a class="opcion remates" href="/app/configuracion.html"><strong>Configuración</strong><span>Ayudantes, usuarios y copias de seguridad.</span></a>
+        </nav>
+      </section>
+    </div>
     <a class="salir" id="salir" href="/app/login.html">Cerrar sesión</a>
   </main>
   <script>

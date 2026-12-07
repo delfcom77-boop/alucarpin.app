@@ -51,9 +51,18 @@
       };
       for (const ancho of [320, 390, 560, 768, 1280]) {
         await ajustar(ancho);
-        for (const tipo of ['faena', 'presupuesto', 'reparacion']) {
-          d.querySelector('#tipo').value = tipo;
-          d.querySelector('#tipo').dispatchEvent(new w.Event('change'));
+        for (const tipo of ['faena', 'presupuesto', 'reparacion', 'alucarpin']) {
+          if (tipo === 'faena') d.querySelector('#grupo-faenas').click();
+          else {
+            d.querySelector('#grupo-alucarpin').click();
+            d.querySelector(`#subtipo-alucarpin [data-tipo="${tipo}"]`).click();
+          }
+          comprobar(d.querySelector('#tipo').value === tipo, 'Los botones no eligen ' + tipo);
+          comprobar(d.querySelector('#subtipo-alucarpin').hidden === (tipo === 'faena'), 'Subtipos de Alucarpin mal visibles en ' + tipo);
+          comprobar(d.querySelector('#precio-dia-campo').hidden === (tipo !== 'faena'), 'Precio del día mal visible en ' + tipo);
+          for (const boton of d.querySelectorAll('.grupo-trabajo button, #subtipo-alucarpin:not([hidden]) button')) {
+            comprobar(boton.scrollWidth <= boton.clientWidth + 1, `Texto cortado en «${boton.textContent}» a ${ancho} px`);
+          }
           sinDesbordar(ancho + ' ' + tipo);
         }
         for (const texto of ['Editar', 'Registrar día']) {
@@ -86,6 +95,13 @@
           lista.scrollLeft = 0;
         }
       }
+      const filtroTipo = d.querySelector('#filtro-tipo-trabajos');
+      const filaPresupuesto = d.querySelector('#lista tr[data-origen]');
+      for (const [valor, visible] of [['grupo-alucarpin', true], ['faena', false], ['presupuesto', true], ['', true]]) {
+        filtroTipo.value = valor;
+        filtroTipo.dispatchEvent(new w.Event('change'));
+        comprobar(filaPresupuesto.hidden === !visible, 'Filtro agrupado falla con ' + (valor || 'Todos'));
+      }
       marco.style.height = '320px';
       await ajustar(390);
       boton('Editar').click();
@@ -105,7 +121,7 @@
       const csv = await archivo.text();
       comprobar(csv.split('\r\n').length === 2 && !csv.includes('Acciones'), 'CSV pierde columnas o filas');
       comprobar(csv.split('\r\n')[1].includes(';"Presupuesto";') && !csv.includes('"TipoPresupuesto"'), 'CSV incluye etiquetas de presentacion');
-      document.querySelector('#resultado').textContent = 'OK: Lineas de hasta 60 px a 320, 390, 560, 768 y 1280 px\nOK: Tabla con desplazamiento lateral, filtros y acciones tactiles de 44 px\nOK: Nombres completos, dialogos y CSV sin escrituras';
+      document.querySelector('#resultado').textContent = 'OK: Lineas de hasta 60 px a 320, 390, 560, 768 y 1280 px\nOK: Botones ALUCARPIN / FAENAS A 3º, precio del día y filtro agrupado\nOK: Tabla con desplazamiento lateral, filtros y acciones tactiles de 44 px\nOK: Nombres completos, dialogos y CSV sin escrituras';
     })().catch(error => { document.querySelector('#resultado').textContent = 'ERROR: ' + error.message; throw error; });
   </script>
 </body>

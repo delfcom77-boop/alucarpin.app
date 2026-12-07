@@ -21,7 +21,7 @@ class JornadasFaenasTests(unittest.TestCase):
             "CREATE TABLE jornadas_faenas ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, "
             "faena_id INTEGER NOT NULL REFERENCES faenas(id) ON DELETE RESTRICT, "
-            "fecha TEXT NOT NULL, UNIQUE (faena_id, fecha))"
+            "fecha TEXT NOT NULL, importe REAL NOT NULL DEFAULT 400, UNIQUE (faena_id, fecha))"
         )
         self.db.execute(
             "INSERT INTO faenas (id, cliente, obra) VALUES (1, 'Cliente', 'Obra')"
@@ -55,6 +55,7 @@ class JornadasFaenasTests(unittest.TestCase):
             "id": resultado["id"],
             "faena_id": 1,
             "fecha": "2026-10-04",
+            "importe": 400,
             "cliente": "Cliente",
             "obra": "Obra",
         }])
