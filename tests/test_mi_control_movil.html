@@ -16,6 +16,7 @@
         let datos = [];
         if (url === '/trabajos') datos = [trabajo];
         if (url === '/presupuestos') datos = [{ cliente, num_presupuesto: 'P-1', estado: 'Aceptado' }];
+        if (url.startsWith('/costes-ayudantes')) datos = { costes: [], destinos: [] };
         return new Response(JSON.stringify(datos));
       };
     }
