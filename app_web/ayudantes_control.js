@@ -8,9 +8,11 @@
   const listaLiquidaciones = document.querySelector('#control-lista-liquidaciones');
   const filtroAyudante = document.querySelector('#control-filtro-ayudante');
   const filtroTipo = document.querySelector('#control-filtro-tipo');
+  const filtroObra = document.querySelector('#control-filtro-obra');
   const filtroDesde = document.querySelector('#control-filtro-desde');
   const filtroHasta = document.querySelector('#control-filtro-hasta');
   const resumen = document.querySelector('#control-ayudantes-resumen');
+  const listaResumenObras = document.querySelector('#control-lista-resumen-obras');
   const mensaje = document.querySelector('#control-ayudantes-mensaje');
   const dialogoEdicion = document.querySelector('#control-dialogo-edicion-fichaje');
   const formularioEdicion = document.querySelector('#control-formulario-edicion-fichaje');
@@ -76,6 +78,53 @@
     pendiente: 'Pendiente de vincular',
   }[tipo] || tipo || 'Sin indicar');
 
+  function datosTrabajo(registro) {
+    const tipo = categoriaTrabajo(registro);
+    const id = tipo === 'faena' ? registro.faena_id_vinculada
+      : tipo === 'reparacion' ? registro.trabajo_propio_id
+      : tipo === 'presupuesto_aceptado' || tipo === 'presupuesto_pendiente' ? registro.presupuesto_id
+      : null;
+    const identificador = id === null || id === undefined || String(id).trim() === '' ? '' : String(id);
+    const cliente = String(registro.cliente || '').trim();
+    const obra = String(registro.obra || '').trim();
+    const numeroPresupuesto = String(registro.num_presupuesto || '').trim();
+    const clave = identificador
+      ? `${tipo}:id:${identificador}`
+      : `${tipo}:texto:${JSON.stringify([cliente, obra, numeroPresupuesto].map(texto => texto.toLocaleLowerCase()))}`;
+    const etiqueta = [
+      tipoTexto(tipo),
+      cliente || 'Sin cliente',
+      obra || 'Sin obra',
+      numeroPresupuesto && tipo.startsWith('presupuesto') ? `N.º ${numeroPresupuesto}` : '',
+    ].filter(Boolean).join(' · ');
+    return { clave, tipo, cliente, obra, identificador, etiqueta };
+  }
+
+  function obtenerTrabajos(fuente) {
+    const trabajos = new Map();
+    fuente.forEach(registro => {
+      const trabajo = datosTrabajo(registro);
+      if (!trabajos.has(trabajo.clave)) trabajos.set(trabajo.clave, trabajo);
+    });
+    const etiquetas = new Map();
+    trabajos.forEach(trabajo => etiquetas.set(trabajo.etiqueta, (etiquetas.get(trabajo.etiqueta) || 0) + 1));
+    return [...trabajos.values()]
+      .map(trabajo => {
+        const repetido = etiquetas.get(trabajo.etiqueta) > 1 && trabajo.identificador;
+        const sufijo = repetido ? ` (#${trabajo.identificador})` : '';
+        return { ...trabajo, etiquetaFiltro: `${trabajo.etiqueta}${sufijo}`, obraVisible: `${trabajo.obra || 'Sin obra'}${sufijo}` };
+      })
+      .sort((a, b) => a.etiquetaFiltro.localeCompare(b.etiquetaFiltro, 'es'));
+  }
+
+  function cargarOpcionesObras() {
+    const actual = filtroObra.value;
+    const trabajos = obtenerTrabajos(registros);
+    filtroObra.replaceChildren(new Option('Todas las obras/faenas', ''));
+    trabajos.forEach(trabajo => filtroObra.add(new Option(trabajo.etiquetaFiltro, trabajo.clave)));
+    filtroObra.value = trabajos.some(trabajo => trabajo.clave === actual) ? actual : '';
+  }
+
   function cargarOpcionesAyudantes() {
     const actual = filtroAyudante.value;
     const selectorLiquidacion = document.querySelector('#control-liquidacion-ayudante');
@@ -99,9 +148,45 @@
       && (!filtroTipo.value || (filtroTipo.value === 'pendiente'
         ? !registro.faena_id_vinculada && !registro.presupuesto_id && !registro.trabajo_propio_id && !registro.num_presupuesto
         : categoriaTrabajo(registro) === filtroTipo.value))
+      && (!filtroObra.value || datosTrabajo(registro).clave === filtroObra.value)
       && (!filtroDesde.value || registro.fecha >= filtroDesde.value)
       && (!filtroHasta.value || registro.fecha <= filtroHasta.value)
     );
+  }
+
+  function pintarResumenObras(visibles) {
+    const trabajos = new Map(obtenerTrabajos(registros).map(trabajo => [trabajo.clave, trabajo]));
+    const grupos = new Map();
+    visibles.forEach(registro => {
+      const trabajo = trabajos.get(datosTrabajo(registro).clave);
+      let grupo = grupos.get(trabajo.clave);
+      if (!grupo) {
+        grupo = { ...trabajo, dias: new Set() };
+        grupos.set(trabajo.clave, grupo);
+      }
+      grupo.dias.add(claveAyudanteDia(registro.ayudante_id, registro.fecha));
+    });
+    listaResumenObras.replaceChildren();
+    if (!grupos.size) {
+      listaResumenObras.innerHTML = '<tr><td colspan="4">No hay obras o faenas con estos filtros.</td></tr>';
+      return;
+    }
+    [...grupos.values()]
+      .sort((a, b) => a.etiquetaFiltro.localeCompare(b.etiquetaFiltro, 'es'))
+      .forEach(grupo => {
+        const fila = document.createElement('tr');
+        [
+          tipoTexto(grupo.tipo),
+          grupo.cliente || 'Sin cliente',
+          grupo.obraVisible,
+          String(grupo.dias.size),
+        ].forEach(texto => {
+          const celda = document.createElement('td');
+          celda.textContent = texto;
+          fila.appendChild(celda);
+        });
+        listaResumenObras.appendChild(fila);
+      });
   }
 
   function pintarJornadas() {
@@ -112,9 +197,11 @@
     } catch (error) {
       resumen.textContent = error.message;
       resumen.className = 'mensaje error';
+      listaResumenObras.innerHTML = '<tr><td colspan="4">Corrige el rango de fechas para consultar.</td></tr>';
       listaJornadas.innerHTML = '<tr><td colspan="9">Corrige el rango de fechas para consultar.</td></tr>';
       return;
     }
+    pintarResumenObras(visibles);
     resumen.className = 'mensaje';
     const jornadasPorDia = new Map();
     visibles.forEach(registro => {
@@ -342,6 +429,7 @@
       }));
       if (idCarga !== carga) return;
       registros = grupos.flat().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
+      cargarOpcionesObras();
       try {
         await cargarCatalogo();
       } catch (error) {
@@ -353,6 +441,7 @@
       if (idCarga !== carga) return;
       resumen.textContent = error.message;
       resumen.className = 'mensaje error';
+      listaResumenObras.innerHTML = '<tr><td colspan="4">No se pudieron cargar las obras o faenas.</td></tr>';
       listaJornadas.innerHTML = '<tr><td colspan="9">No se pudieron cargar las jornadas. Actualiza para volver a intentarlo.</td></tr>';
     } finally {
       if (idCarga === carga) boton.disabled = false;
@@ -544,10 +633,12 @@
   });
 
   document.querySelector('#control-ayudantes-actualizar').addEventListener('click', () => cargar());
-  [filtroAyudante, filtroTipo, filtroDesde, filtroHasta].forEach(control =>
+  [filtroAyudante, filtroTipo, filtroObra, filtroDesde, filtroHasta].forEach(control =>
     control.addEventListener('change', () => {
       pintarJornadas();
-      cargarLiquidaciones().catch(error => mostrarMensaje(error.message, true));
+      if (control === filtroAyudante || control === filtroDesde || control === filtroHasta) {
+        cargarLiquidaciones().catch(error => mostrarMensaje(error.message, true));
+      }
     })
   );
   document.querySelector('#control-cancelar-edicion-fichaje').addEventListener('click', () => dialogoEdicion.close());

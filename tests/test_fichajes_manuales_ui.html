@@ -264,6 +264,35 @@
       comprobar(filtrarTipoControl('pendiente') === 2, 'Incluye todos los fichajes sin destino aunque tengan tipo indicado');
 
       filtroTipoControl.value = '';
+      const escriturasAntesDeFiltrarObra = m.peticiones.filter(p => p.metodo !== 'GET').length;
+      m.registros = [
+        { ...original, id: 30, ayudante_id: 1, fecha: '2026-10-20', tipo_destino: 'faena', faena_id_vinculada: 25, cliente: 'Cliente A', obra: 'Obra compartida' },
+        { ...original, id: 31, ayudante_id: 1, fecha: '2026-10-20', tipo_destino: 'faena', faena_id_vinculada: 25, cliente: 'Cliente A', obra: 'Obra compartida' },
+        { ...original, id: 32, ayudante_id: 1, fecha: '2026-10-20', tipo_destino: 'faena', faena_id_vinculada: 26, cliente: 'Cliente A', obra: 'Obra compartida' },
+      ];
+      await m.AlucarpinControlAyudantes.cargar();
+      const filtroObraControl = md.querySelector('#control-filtro-obra');
+      const resumenObrasControl = () => [...md.querySelectorAll('#control-lista-resumen-obras tr')];
+      const opcionesObra = [...filtroObraControl.options].filter(opcion => opcion.value);
+      comprobar(opcionesObra.length === 2 && opcionesObra.every(opcion => opcion.textContent.includes('#')),
+        'Distingue obras con el mismo nombre pero distinto vínculo');
+      comprobar(resumenObrasControl().length === 2
+        && resumenObrasControl().every(fila => fila.cells[3].textContent === '1'),
+      'Cuenta una jornada por ayudante, fecha y obra aunque haya varios fichajes');
+      comprobar(md.querySelector('#control-ayudantes-resumen').textContent.includes('3 fichajes · 1 día de ayudante'),
+        'El resumen general no multiplica un día por los sitios');
+      const opcionObra25 = opcionesObra.find(opcion => opcion.textContent.includes('#25'));
+      filtroObraControl.value = opcionObra25.value;
+      filtroObraControl.dispatchEvent(new m.Event('change'));
+      comprobar(md.querySelectorAll('#control-lista-jornadas tr').length === 2
+        && resumenObrasControl().length === 1
+        && resumenObrasControl()[0].cells[3].textContent === '1',
+      'Filtra una obra concreta y mantiene el subtotal diario');
+      comprobar(m.peticiones.filter(p => p.metodo !== 'GET').length === escriturasAntesDeFiltrarObra,
+        'Filtrar por obra no modifica datos');
+
+      filtroTipoControl.value = '';
+      filtroObraControl.value = '';
       m.registros = Array.from({ length: 4 }, (_, indice) => ({
         ...original, id: 20 + indice, ayudante_id: 1, fecha: '2026-10-20',
         tipo_destino: 'faena', faena_id_vinculada: 25 + indice, obra: `Obra ${indice + 1}`,

@@ -229,6 +229,9 @@
             <option value="pendiente">Pendiente de vincular</option>
           </select>
         </label>
+        <label>Obra o faena
+          <select id="control-filtro-obra"><option value="">Todas las obras/faenas</option></select>
+        </label>
       </div>
       <div class="fila">
         <label>Desde <input id="control-filtro-desde" type="date"></label>
@@ -236,6 +239,14 @@
       </div>
       <button id="control-ayudantes-actualizar" type="button">Actualizar jornadas</button>
       <p id="control-ayudantes-resumen" class="mensaje" role="status" aria-live="polite">Cargando jornadas...</p>
+      <h3>Días por obra o faena</h3>
+      <p>Cuenta cada ayudante una vez por fecha y obra. Si trabaja en varias obras el mismo día, cuenta en cada una.</p>
+      <div class="lista-general">
+        <table aria-label="Subtotal de días de ayudantes por obra o faena">
+          <thead><tr><th>Tipo</th><th>Cliente</th><th>Obra o faena</th><th>Días de ayudantes</th></tr></thead>
+          <tbody id="control-lista-resumen-obras"><tr><td colspan="4">Cargando...</td></tr></tbody>
+        </table>
+      </div>
       <div class="lista-general">
         <table>
           <thead><tr><th>Fecha</th><th>Ayudante</th><th>Tipo</th><th>Cliente</th><th>Obra</th><th>Importe del día</th><th>Pagado del día</th><th>Estado del pago</th><th>Acciones</th></tr></thead>
