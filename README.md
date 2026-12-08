@@ -179,6 +179,33 @@ sincronizar_datos_locales()
 
 **Botón en UI:** "ENVIAR DATOS LOCALES A LA APP"
 
+### Preparación de conflictos de sincronización (incompleta)
+
+La vista de historial está preparada. El código de escritorio compara faenas,
+presupuestos, gastos históricos, pagos y liquidaciones antes del envío. En la
+descarga también comprueba esas entidades, además de ayudantes, fichajes,
+jornadas, trabajos propios y agenda; detiene la operación y registra las
+versiones cuando detecta cambios locales, concurrentes o eliminaciones. Estas
+protecciones locales todavía no se han desplegado. La interfaz solo muestra
+las versiones y la API rechaza resolver un conflicto mientras no pueda aplicar
+la elección al registro de negocio. No consideres esta función una protección
+completa contra sobrescrituras.
+
+El esquema admite los tipos de conflicto de las entidades protegidas. En una
+base SQLite ya existente, el inicio de la API amplía la restricción conservando
+el historial previo. La migración PostgreSQL actualiza también su restricción
+de tipos.
+
+En modo SQLite, el esquema de historial se crea al iniciar la API. En PostgreSQL,
+el esquema requiere aplicar manualmente
+[`migracion_conflictos_sincronizacion.sql`](migracion_conflictos_sincronizacion.sql)
+cuando se autorice; no se ejecuta automáticamente. El programa de escritorio
+comprueba su existencia antes de enviar y se detiene sin cambios si falta.
+Aplicarla en una transaccion con `search_path` en `public` y comprobar los
+indices y RLS antes de confirmar. Solo instala el historial: no envia datos,
+no resuelve conflictos ni publica las rutas de la API. RLS impide el acceso
+directo de clientes sin permisos; el escritorio utiliza su conexion autorizada.
+
 ---
 
 ## 📡 API REST - Endpoints

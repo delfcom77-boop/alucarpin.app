@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+import json
 import logging
 import os
 from pathlib import Path
@@ -324,6 +325,33 @@ class PresupuestoUpdate(BaseModel):
     presupuesto_final: Optional[float] = Field(default=None, ge=0)
 
 
+class ConflictoSincronizacionCreate(BaseModel):
+    tipo_registro: Literal[
+        "faena", "presupuesto", "gasto_faena", "gasto_presupuesto",
+        "pago_faena", "pago_ingreso", "pago_gasto", "pago_jornada",
+        "liquidacion", "jornada_faena", "trabajo_propio", "cita_agenda",
+        "seguimiento_agenda", "fichaje", "ayudante",
+    ]
+    id_local: str = Field(min_length=1, max_length=200)
+    id_remoto: Optional[int] = None
+    base_comun: Optional[dict] = None
+    version_escritorio: dict
+    version_app: dict
+
+
+class ConflictoSincronizacionResolucion(BaseModel):
+    opcion: Literal["escritorio", "app", "combinada"]
+    version_combinada: Optional[dict] = None
+
+    @model_validator(mode="after")
+    def validar_version_combinada(self):
+        if self.opcion == "combinada" and self.version_combinada is None:
+            raise ValueError("La resolución combinada necesita una versión editada.")
+        if self.opcion != "combinada" and self.version_combinada is not None:
+            raise ValueError("Solo la opción combinada admite una versión editada.")
+        return self
+
+
 def conexion():
     if DATABASE_URL:
         try:
@@ -335,6 +363,71 @@ def conexion():
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
+
+
+def crear_tabla_conflictos_sqlite(db):
+    tipos_registro = (
+        "'faena', 'presupuesto', 'gasto_faena', 'gasto_presupuesto', "
+        "'pago_faena', 'pago_ingreso', 'pago_gasto', 'pago_jornada', "
+        "'liquidacion', 'jornada_faena', 'trabajo_propio', 'cita_agenda', "
+        "'seguimiento_agenda', 'fichaje', 'ayudante'"
+    )
+    esquema = db.execute(
+        "SELECT sql FROM sqlite_master "
+        "WHERE type = 'table' AND name = 'conflictos_sincronizacion'"
+    ).fetchone()
+    migrando = bool(esquema and "'ayudante'" not in esquema[0])
+    if migrando:
+        db.execute(
+            "ALTER TABLE conflictos_sincronizacion "
+            "RENAME TO conflictos_sincronizacion_legacy"
+        )
+    db.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS conflictos_sincronizacion (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tipo_registro TEXT NOT NULL CHECK (
+                tipo_registro IN ({tipos_registro})
+            ),
+            id_local TEXT NOT NULL,
+            id_remoto INTEGER,
+            base_comun TEXT,
+            version_escritorio TEXT NOT NULL,
+            version_app TEXT NOT NULL,
+            estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (
+                estado IN ('pendiente', 'resuelto')
+            ),
+            opcion_resuelta TEXT CHECK (
+                opcion_resuelta IN ('escritorio', 'app', 'combinada')
+            ),
+            version_resuelta TEXT,
+            creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            resuelto_en TEXT,
+            resuelto_por TEXT
+        )
+        """
+    )
+    if migrando:
+        db.execute(
+            "INSERT INTO conflictos_sincronizacion "
+            "(id, tipo_registro, id_local, id_remoto, base_comun, "
+            "version_escritorio, version_app, estado, opcion_resuelta, "
+            "version_resuelta, creado_en, resuelto_en, resuelto_por) "
+            "SELECT id, tipo_registro, id_local, id_remoto, base_comun, "
+            "version_escritorio, version_app, estado, opcion_resuelta, "
+            "version_resuelta, creado_en, resuelto_en, resuelto_por "
+            "FROM conflictos_sincronizacion_legacy"
+        )
+        db.execute("DROP TABLE conflictos_sincronizacion_legacy")
+    db.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_conflictos_sinc_pendiente_registro "
+        "ON conflictos_sincronizacion (tipo_registro, id_local) "
+        "WHERE estado = 'pendiente'"
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_conflictos_sinc_estado_fecha "
+        "ON conflictos_sincronizacion (estado, creado_en DESC)"
+    )
 
 
 def asegurar_medida_4_remates_sqlite(db):
@@ -356,6 +449,7 @@ def inicializar_base_datos():
     db = sqlite3.connect(str(DATABASE_PATH), timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
+    crear_tabla_conflictos_sqlite(db)
     db.execute("CREATE TABLE IF NOT EXISTS usuarios (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT UNIQUE NOT NULL, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, rol TEXT NOT NULL DEFAULT 'administrador', ayudante_id INTEGER, activo INTEGER NOT NULL DEFAULT 1, creado_en TEXT DEFAULT CURRENT_TIMESTAMP, actualizado_en TEXT DEFAULT CURRENT_TIMESTAMP)")
     db.execute("CREATE TABLE IF NOT EXISTS ayudantes (id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 1)")
     db.execute("CREATE TABLE IF NOT EXISTS faenas (id INTEGER PRIMARY KEY AUTOINCREMENT, cliente TEXT NOT NULL, obra TEXT, fecha TEXT, ubicacion TEXT, poblacion TEXT, precio REAL NOT NULL DEFAULT 0, ayudantes TEXT, estado_revision TEXT NOT NULL DEFAULT 'Validado', creado_en TEXT DEFAULT CURRENT_TIMESTAMP, actualizado_en TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -512,6 +606,125 @@ app.include_router(crear_diario(conexion, administrador))
 app.include_router(crear_imputaciones(conexion, administrador, bool(DATABASE_URL)))
 app.include_router(crear_tareas(conexion, administrador))
 app.include_router(crear_almacen(conexion, usuario_actual, administrador))
+
+
+def _normalizar_fila_conflicto(fila):
+    resultado = dict(fila)
+    for campo in (
+        "base_comun", "version_escritorio", "version_app", "version_resuelta",
+    ):
+        valor = resultado.get(campo)
+        if isinstance(valor, str):
+            try:
+                resultado[campo] = json.loads(valor)
+            except json.JSONDecodeError as error:
+                logger.error("Una versión del historial de conflictos no es JSON válido.")
+                raise HTTPException(
+                    status_code=500,
+                    detail="El historial contiene una versión inválida.",
+                ) from error
+    return resultado
+
+
+@app.get("/conflictos-sincronizacion")
+def listar_conflictos_sincronizacion(
+    estado: Literal["pendiente", "resuelto", "todos"] = "pendiente",
+    usuario=Depends(administrador),
+):
+    consulta = (
+        "SELECT id, tipo_registro, id_local, id_remoto, base_comun, "
+        "version_escritorio, version_app, estado, opcion_resuelta, "
+        "version_resuelta, creado_en, resuelto_en, resuelto_por "
+        "FROM conflictos_sincronizacion"
+    )
+    parametros = ()
+    if estado != "todos":
+        consulta += " WHERE estado = ?"
+        parametros = (estado,)
+    consulta += " ORDER BY creado_en DESC, id DESC"
+    try:
+        with conexion() as db:
+            filas = db.execute(consulta, parametros).fetchall()
+    except (sqlite3.Error, psycopg.Error) as error:
+        logger.error("No se pudieron consultar los conflictos de sincronización.")
+        raise HTTPException(
+            status_code=503,
+            detail="El historial de conflictos no está disponible. No se han cambiado datos.",
+        ) from error
+    return [_normalizar_fila_conflicto(fila) for fila in filas]
+
+
+def _json_parametro_conflicto(valor):
+    return json.dumps(valor, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+@app.post("/conflictos-sincronizacion", status_code=201)
+def registrar_conflicto_sincronizacion(
+    datos: ConflictoSincronizacionCreate,
+    usuario=Depends(administrador),
+):
+    if datos.tipo_registro.startswith("gasto_") and datos.id_remoto is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Un conflicto de gasto necesita el identificador del registro de la app.",
+        )
+    json_marcador = "%s::jsonb" if DATABASE_URL else "?"
+    valores = (
+        datos.tipo_registro,
+        datos.id_local,
+        datos.id_remoto,
+        _json_parametro_conflicto(datos.base_comun) if datos.base_comun is not None else None,
+        _json_parametro_conflicto(datos.version_escritorio),
+        _json_parametro_conflicto(datos.version_app),
+    )
+    try:
+        with conexion() as db:
+            fila = db.execute(
+                "INSERT INTO conflictos_sincronizacion "
+                "(tipo_registro, id_local, id_remoto, base_comun, "
+                "version_escritorio, version_app) "
+                f"VALUES (?, ?, ?, {json_marcador}, {json_marcador}, "
+                f"{json_marcador}) RETURNING *",
+                valores,
+            ).fetchone()
+    except sqlite3.IntegrityError as error:
+        if "unique" in str(error).lower():
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe un conflicto pendiente para este registro.",
+            ) from error
+        logger.error("No se pudo registrar un conflicto de sincronización.")
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo guardar el conflicto; no se ha aplicado ninguna versión.",
+        ) from error
+    except psycopg.errors.UniqueViolation as error:
+        raise HTTPException(
+            status_code=409,
+            detail="Ya existe un conflicto pendiente para este registro.",
+        ) from error
+    except (sqlite3.Error, psycopg.Error) as error:
+        logger.error("No se pudo registrar un conflicto de sincronización.")
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo guardar el conflicto; no se ha aplicado ninguna versión.",
+        ) from error
+    return _normalizar_fila_conflicto(fila)
+
+
+@app.post("/conflictos-sincronizacion/{conflicto_id}/resolver")
+def resolver_conflicto_sincronizacion(
+    conflicto_id: int,
+    datos: ConflictoSincronizacionResolucion,
+    usuario=Depends(administrador),
+):
+    raise HTTPException(
+        status_code=501,
+        detail=(
+            "La resolución aún no está habilitada: todavía no se aplican "
+            "versiones al registro sincronizado. No se ha cambiado ningún dato."
+        ),
+    )
 
 
 @app.get("/copias-seguridad")

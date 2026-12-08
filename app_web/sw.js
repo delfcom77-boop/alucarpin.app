@@ -1,4 +1,4 @@
-const CACHE = 'alucarpin-app-v50-ayudantes-obra-resumen';
+const CACHE = 'alucarpin-app-v51-conflictos-sincronizacion';
 const ARCHIVOS = [
   '/app/login.html',
   '/app/administrador.html',

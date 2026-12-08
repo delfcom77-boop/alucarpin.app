@@ -20,6 +20,16 @@ No hay ruta de restauracion. `respaldo.py` restaura copias confiables solo en de
 
 Si `DATABASE_URL` esta configurada, una conexion PostgreSQL fallida produce 503 y el inicio falla explicitamente. Nunca se abre SQLite como sustituto. Sin `DATABASE_URL`, se mantiene el modo SQLite explicito.
 
+## Historial de conflictos de sincronizacion (administrador; incompleto)
+
+`GET /conflictos-sincronizacion?estado=pendiente|resuelto|todos` lista el historial; `estado` es opcional y por defecto `pendiente`. Cada elemento incluye el tipo e identificadores del registro, la ultima version comun, las versiones de escritorio y app, el estado y los datos de resolucion. Solo los administradores pueden consultar o registrar conflictos.
+
+`POST /conflictos-sincronizacion` recibe `tipo_registro`, `id_local`, `version_escritorio` y `version_app`; `id_remoto` y `base_comun` son opcionales. Los tipos admitidos son `faena`, `presupuesto`, `gasto_faena`, `gasto_presupuesto`, `pago_faena`, `pago_ingreso`, `pago_gasto`, `pago_jornada`, `liquidacion`, `jornada_faena`, `trabajo_propio`, `cita_agenda`, `seguimiento_agenda`, `fichaje` y `ayudante`. Los conflictos de gasto requieren `id_remoto`. Devuelve 201; otro conflicto pendiente del mismo tipo e identificador local devuelve 409; una base no disponible devuelve 503. Registrar el historial no modifica el registro de negocio.
+
+`POST /conflictos-sincronizacion/{conflicto_id}/resolver` esta reservado y, aunque recibe una opcion `escritorio`, `app` o `combinada` (esta ultima requiere `version_combinada`), responde 501: no aplica ninguna version ni cambia el estado del conflicto.
+
+SQLite crea y actualiza la tabla al iniciar la API. PostgreSQL requiere aplicar manualmente [`migracion_conflictos_sincronizacion.sql`](migracion_conflictos_sincronizacion.sql); no ejecutar la migracion ni desplegar la vista en produccion hasta autorizar ese paso.
+
 ## Base URL
 ```
 https://alucarpin-app.onrender.com

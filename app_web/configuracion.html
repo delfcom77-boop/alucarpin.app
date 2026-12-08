@@ -27,6 +27,11 @@
       <p>Esta descarga es manual, no una copia automática. La restauración se comprueba con la herramienta del programa sobre una base nueva y separada; no se restaura desde la web. No incluye archivos externos ni la configuración del servidor.</p>
       <button id="descargar-respaldo" type="button">Descargar copia de seguridad</button>
       <p id="mensaje-respaldo" class="mensaje" role="status" aria-live="polite"></p>
+      <h3>Conflictos de sincronización</h3>
+      <p>Vista informativa de las versiones disponibles. La resolución aún no está habilitada y esta sección no modifica datos.</p>
+      <button id="recargar-conflictos" type="button">Actualizar conflictos</button>
+      <div id="lista-conflictos" aria-live="polite">Cargando conflictos…</div>
+      <p id="mensaje-conflictos" class="mensaje" role="status" aria-live="polite"></p>
     </section>
   </main>
   <script src="/app/panel_comun.js"></script>
@@ -36,6 +41,58 @@
     const contenedorAyudantes = document.querySelector('#ayudantes');
     const mensajeUsuarios = document.querySelector('#mensaje-usuarios');
     const mensajeAyudante = document.querySelector('#mensaje-ayudante');
+    const mensajeConflictos = document.querySelector('#mensaje-conflictos');
+    async function cargarConflictos() {
+      const contenedor = document.querySelector('#lista-conflictos');
+      contenedor.textContent = 'Cargando conflictos…';
+      const respuesta = await apiFetch('/conflictos-sincronizacion?estado=pendiente');
+      if (!respuesta.ok) {
+        const error = await respuesta.json().catch(() => ({}));
+        throw new Error(error.detail || 'No se pudo cargar el historial de conflictos.');
+      }
+      const conflictos = await respuesta.json();
+      contenedor.replaceChildren();
+      mensajeConflictos.textContent = '';
+      mensajeConflictos.className = 'mensaje';
+      if (!conflictos.length) {
+        contenedor.textContent = 'No hay conflictos pendientes de resolver.';
+        return;
+      }
+      for (const conflicto of conflictos) {
+        const tarjeta = document.createElement('article');
+        tarjeta.className = 'conflicto-card';
+        const titulo = document.createElement('h4');
+        titulo.textContent = `${conflicto.tipo_registro} · registro local ${conflicto.id_local}`;
+        tarjeta.appendChild(titulo);
+        const versiones = document.createElement('div');
+        versiones.className = 'versiones-conflicto';
+        for (const [etiqueta, version] of [
+          ['Última versión común', conflicto.base_comun],
+          ['Escritorio', conflicto.version_escritorio],
+          ['App', conflicto.version_app],
+        ]) {
+          const bloque = document.createElement('div');
+          const nombre = document.createElement('strong');
+          nombre.textContent = etiqueta;
+          const datos = document.createElement('pre');
+          datos.textContent = version === null
+            ? 'Base anterior desconocida'
+            : JSON.stringify(version, null, 2);
+          bloque.append(nombre, datos);
+          versiones.appendChild(bloque);
+        }
+        tarjeta.appendChild(versiones);
+        contenedor.appendChild(tarjeta);
+      }
+    }
+    function mostrarErrorConflictos(error) {
+      document.querySelector('#lista-conflictos').textContent = 'No se pudieron cargar los conflictos.';
+      mensajeConflictos.textContent = error.message;
+      mensajeConflictos.className = 'mensaje error';
+    }
+    document.querySelector('#recargar-conflictos').addEventListener('click', () => {
+      cargarConflictos().catch(mostrarErrorConflictos);
+    });
     document.querySelector('#descargar-respaldo').onclick = async () => {
       const boton = document.querySelector('#descargar-respaldo');
       const aviso = document.querySelector('#mensaje-respaldo');
@@ -148,6 +205,7 @@
     }));
     AlucarpinPanel.prepararTablas();
     cargarUsuarios().catch(error => { mensajeUsuarios.textContent = error.message; mensajeUsuarios.className = 'mensaje error'; });
+    cargarConflictos().catch(mostrarErrorConflictos);
     cargarAyudantes().catch(error => { mensajeAyudante.textContent = error.message; mensajeAyudante.className = 'mensaje error'; });
   </script>
   <script src="/app/pwa.js"></script>

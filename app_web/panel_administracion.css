@@ -55,6 +55,9 @@
     .menu-apartados { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
     .menu-apartados button { background: #e5efed; color: #1d4d50; border: 2px solid transparent; padding: 10px; font-weight: 700; cursor: pointer; }
     .menu-apartados button[aria-pressed="true"] { background: #293f4a; color: #fff; }
+    .versiones-conflicto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .versiones-conflicto pre { background: #f1f5f3; border-radius: 8px; padding: 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .conflicto-card { border: 1px solid #c8d2d5; border-radius: 8px; padding: 12px; margin-top: 12px; }
     .selector-vista { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
     .selector-vista button { min-height: 40px; padding: 8px 14px; border: 2px solid transparent; background: #e5efed; color: #1d4d50; font-weight: 700; cursor: pointer; }
     .selector-vista button[aria-pressed="true"] { background: #293f4a; color: #fff; }
@@ -68,6 +71,7 @@
     @media (max-width: 560px) {
       .fila, .resumen { grid-template-columns: minmax(0, 1fr); }
       .estado-grid, .menu-apartados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .versiones-conflicto { grid-template-columns: minmax(0, 1fr); }
       main { padding: 16px 12px 28px; }
       section { padding: 14px; }
       .ayudantes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
