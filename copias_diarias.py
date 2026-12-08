@@ -11,6 +11,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 ORIGEN = "https://alucarpin-app.onrender.com"
 CARPETA = Path.home() / "AlucarpinCopias"
+BASE_ESCRITORIO = Path.home() / "Desktop" / "EmpresaPython" / "dist" / "empresa.db"
 DESTINO_CREDENCIAL = "AlucarpinAppCopiaDiaria"
 DESTINO_CLAVE_CIFRADO = "AlucarpinCopiaCifrada"
 RETENCION_DIAS = 30
@@ -234,15 +236,15 @@ def onedrive_activado():
 
 
 def recortar_cifradas(carpeta):
-    copias = sorted(
-        carpeta.glob("alucarpin-aplicacion-????-??-??.zip.enc"),
-        key=lambda p: p.name, reverse=True,
-    )
-    for antigua in copias[RETENCION_DIAS:]:
-        try:
-            antigua.unlink()
-        except OSError as error:
-            raise ErrorCopia(f"No se pudo aplicar la retención a {antigua.name} en OneDrive.") from error
+    for patron in (
+            "alucarpin-aplicacion-????-??-??.zip.enc",
+            "alucarpin-escritorio-????-??-??.zip.enc"):
+        copias = sorted(carpeta.glob(patron), key=lambda p: p.name, reverse=True)
+        for antigua in copias[RETENCION_DIAS:]:
+            try:
+                antigua.unlink()
+            except OSError as error:
+                raise ErrorCopia(f"No se pudo aplicar la retención a {antigua.name} en OneDrive.") from error
 
 
 def solicitud(url, token=None, cuerpo=None, timeout=180, error_401=None):
@@ -275,24 +277,157 @@ def comprobar_zip(datos):
         raise ErrorCopia("La respuesta no es un ZIP de respaldo válido.")
     try:
         with zipfile.ZipFile(io.BytesIO(datos)) as paquete:
-            if set(paquete.namelist()) != {"base.dump", "manifiesto.json"}:
-                raise ErrorCopia("El ZIP no contiene el respaldo PostgreSQL esperado.")
             manifiesto = json.loads(paquete.read("manifiesto.json"))
-            tamano = paquete.getinfo("base.dump").file_size
             if manifiesto.get("formato") != "alucarpin-respaldo" or manifiesto.get("version") != 1:
                 raise ErrorCopia("El formato del respaldo no es compatible.")
-            if manifiesto.get("alcance_copia") != "aplicacion" or manifiesto.get("motor") != "postgresql":
-                raise ErrorCopia("El servidor no devolvió una copia PostgreSQL de los datos de la app.")
-            if manifiesto.get("archivo") != "base.dump" or manifiesto.get("bytes") != tamano:
-                raise ErrorCopia("El tamaño del respaldo no coincide con su manifiesto.")
-            huella = hashlib.sha256(paquete.read("base.dump")).hexdigest()
-            if manifiesto.get("sha256") != huella or not manifiesto.get("tablas"):
-                raise ErrorCopia("La huella o el inventario del respaldo no son válidos.")
+            if manifiesto.get("alcance_copia") == "aplicacion":
+                if set(paquete.namelist()) != {"base.dump", "manifiesto.json"}:
+                    raise ErrorCopia("El ZIP no contiene el respaldo PostgreSQL esperado.")
+                tamano = paquete.getinfo("base.dump").file_size
+                if manifiesto.get("motor") != "postgresql":
+                    raise ErrorCopia("El servidor no devolvió una copia PostgreSQL de los datos de la app.")
+                if manifiesto.get("archivo") != "base.dump" or manifiesto.get("bytes") != tamano:
+                    raise ErrorCopia("El tamaño del respaldo no coincide con su manifiesto.")
+                huella = hashlib.sha256(paquete.read("base.dump")).hexdigest()
+                if manifiesto.get("sha256") != huella or not manifiesto.get("tablas"):
+                    raise ErrorCopia("La huella o el inventario del respaldo no son válidos.")
+            elif manifiesto.get("alcance_copia") == "escritorio":
+                if set(paquete.namelist()) != {"empresa.db", "manifiesto.json"}:
+                    raise ErrorCopia("El ZIP no contiene la copia de la base del escritorio esperada.")
+                contenido = paquete.read("empresa.db")
+                if (manifiesto.get("motor") != "sqlite"
+                        or manifiesto.get("archivo") != "empresa.db"
+                        or manifiesto.get("bytes") != len(contenido)
+                        or manifiesto.get("sha256") != hashlib.sha256(contenido).hexdigest()):
+                    raise ErrorCopia("La huella o el tamaño de la base del escritorio no coinciden.")
+                tablas = comprobar_base_sqlite(contenido)
+                if manifiesto.get("tablas") != tablas:
+                    raise ErrorCopia("El inventario de tablas de la base del escritorio no coincide.")
+            else:
+                raise ErrorCopia("El ZIP no contiene un alcance de respaldo compatible.")
             return manifiesto
     except (zipfile.BadZipFile, KeyError, ValueError, OSError) as error:
         if isinstance(error, ErrorCopia):
             raise
         raise ErrorCopia("No se pudo comprobar la integridad del ZIP.") from error
+
+
+def comprobar_base_sqlite(datos):
+    with tempfile.TemporaryDirectory(prefix="alucarpin-verificar-") as carpeta:
+        ruta = Path(carpeta) / "empresa.db"
+        ruta.write_bytes(datos)
+        conexion = None
+        try:
+            conexion = sqlite3.connect(f"{ruta.as_uri()}?mode=ro", uri=True)
+            resultado = conexion.execute("PRAGMA quick_check").fetchone()
+            if not resultado or resultado[0] != "ok":
+                raise ErrorCopia("La comprobación de integridad de la base del escritorio ha fallado.")
+            tablas = {}
+            for tabla in ("clientes", "facturas", "proveedores"):
+                existe = conexion.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (tabla,),
+                ).fetchone()
+                if not existe:
+                    raise ErrorCopia(f"Falta la tabla {tabla} en la base del escritorio.")
+                filas = conexion.execute(f'SELECT COUNT(*) FROM "{tabla}"').fetchone()[0]
+                tablas[tabla] = {"filas": filas}
+            return tablas
+        except sqlite3.Error as error:
+            raise ErrorCopia("No se pudo abrir la copia SQLite del escritorio.") from error
+        finally:
+            if conexion is not None:
+                conexion.close()
+
+
+def crear_zip_escritorio(datos):
+    manifiesto = {
+        "formato": "alucarpin-respaldo",
+        "version": 1,
+        "motor": "sqlite",
+        "alcance_copia": "escritorio",
+        "archivo": "empresa.db",
+        "bytes": len(datos),
+        "sha256": hashlib.sha256(datos).hexdigest(),
+        "tablas": comprobar_base_sqlite(datos),
+    }
+    paquete = io.BytesIO()
+    with zipfile.ZipFile(paquete, "w", compression=zipfile.ZIP_DEFLATED) as archivo:
+        archivo.writestr("empresa.db", datos)
+        archivo.writestr("manifiesto.json", json.dumps(manifiesto, sort_keys=True))
+    resultado = paquete.getvalue()
+    comprobar_zip(resultado)
+    return resultado
+
+
+def crear_copia_escritorio():
+    if not BASE_ESCRITORIO.is_file():
+        raise ErrorCopia(f"No se encuentra la base de datos del escritorio: {BASE_ESCRITORIO}")
+    CARPETA.mkdir(parents=True, exist_ok=True)
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    archivo = CARPETA / f"alucarpin-escritorio-{hoy}.zip"
+    if archivo.exists():
+        try:
+            comprobar_zip(archivo.read_bytes())
+        except (OSError, ErrorCopia):
+            pass
+        else:
+            print("Hoy ya hay una copia válida del escritorio. No se genera otra.")
+            if onedrive_activado():
+                sincronizar_copia_cifrada(archivo)
+            return
+
+    temporal_db = None
+    conexion_origen = None
+    conexion_destino = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                prefix=".empresa-", suffix=".db", dir=CARPETA, delete=False) as salida:
+            temporal_db = Path(salida.name)
+        conexion_origen = sqlite3.connect(f"{BASE_ESCRITORIO.resolve().as_uri()}?mode=ro", uri=True)
+        conexion_destino = sqlite3.connect(temporal_db)
+        conexion_origen.backup(conexion_destino)
+        conexion_destino.close()
+        conexion_destino = None
+        datos = temporal_db.read_bytes()
+        comprobar_base_sqlite(datos)
+        contenido = crear_zip_escritorio(datos)
+    except sqlite3.Error as error:
+        raise ErrorCopia("No se pudo crear una copia consistente de la base del escritorio.") from error
+    finally:
+        if conexion_origen is not None:
+            conexion_origen.close()
+        if conexion_destino is not None:
+            conexion_destino.close()
+        if temporal_db and temporal_db.exists():
+            try:
+                temporal_db.unlink()
+            except OSError as error:
+                raise ErrorCopia("No se pudo retirar el archivo temporal de la base del escritorio.") from error
+
+    temporal = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix=".copia-", suffix=".tmp", dir=CARPETA, delete=False) as salida:
+            temporal = Path(salida.name)
+            salida.write(contenido)
+            salida.flush()
+            os.fsync(salida.fileno())
+        temporal.replace(archivo)
+    except OSError as error:
+        raise ErrorCopia("No se pudo guardar la copia del escritorio; no se eliminó ninguna copia anterior.") from error
+    finally:
+        if temporal and temporal.exists():
+            try:
+                temporal.unlink()
+            except OSError as error:
+                raise ErrorCopia("No se pudo retirar el archivo temporal de la copia del escritorio.") from error
+    recortar_escritorio_antiguas()
+    manifiesto = comprobar_zip(archivo.read_bytes())
+    print(
+        f"Copia válida del escritorio guardada: {archivo.name} "
+        f"({sum(tabla['filas'] for tabla in manifiesto['tablas'].values())} registros en las tablas principales)."
+    )
+    if onedrive_activado():
+        sincronizar_copia_cifrada(archivo)
 
 
 def descargar_copia(forzar=False):
@@ -359,6 +494,29 @@ def recortar_antiguas():
             raise ErrorCopia(f"No se pudo aplicar la retención a {antigua.name}.") from error
 
 
+def recortar_escritorio_antiguas():
+    copias = sorted(
+        CARPETA.glob("alucarpin-escritorio-????-??-??.zip"),
+        key=lambda p: p.name, reverse=True,
+    )
+    for antigua in copias[RETENCION_DIAS:]:
+        try:
+            antigua.unlink()
+        except OSError as error:
+            raise ErrorCopia(f"No se pudo aplicar la retención a {antigua.name}.") from error
+
+
+def ejecutar_copias_diarias():
+    errores = []
+    for crear_copia in (crear_copia_escritorio, descargar_copia):
+        try:
+            crear_copia()
+        except (ErrorCopia, OSError, sqlite3.Error) as error:
+            errores.append(str(error))
+    if errores:
+        raise ErrorCopia("No se completaron todas las copias: " + " | ".join(errores))
+
+
 def configurar():
     usuario = input("Usuario administrador de Alucarpin: ").strip()
     if not usuario:
@@ -381,7 +539,7 @@ def configurar():
             borrar_credencial()
         raise
     registrar_tarea()
-    print("Copia diaria preparada para las 21:00 y al iniciar sesión. Conserva 30 días.")
+    print("Copias diarias preparadas para las 21:00 y al iniciar sesión. Conserva hasta 30 copias de cada tipo.")
 
 
 def copia_local_reciente():
@@ -513,7 +671,7 @@ def main():
     parser = argparse.ArgumentParser(description="Copia local diaria de Alucarpin; no cambia la base Supabase.")
     grupo = parser.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--configurar", action="store_true", help="Guarda el acceso localmente y programa la tarea diaria")
-    grupo.add_argument("--ejecutar", action="store_true", help="Ejecuta una copia")
+    grupo.add_argument("--ejecutar", action="store_true", help="Ejecuta las copias de la app y del escritorio")
     grupo.add_argument(
         "--configurar-cifrado-onedrive", action="store_true",
         help="Prepara una copia cifrada en la carpeta OneDrive",
@@ -534,7 +692,7 @@ def main():
             ruta = descifrar_archivo(args.descifrar, destino, clave)
             print(f"Copia descifrada y validada: {ruta}")
         else:
-            descargar_copia()
+            ejecutar_copias_diarias()
     except ErrorCopia as error:
         print(f"ERROR: {error}", file=sys.stderr)
         try:

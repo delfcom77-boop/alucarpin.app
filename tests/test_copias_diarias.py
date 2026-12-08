@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import MagicMock, Mock, patch
@@ -62,6 +63,50 @@ class CopiasDiariasTests(unittest.TestCase):
         alterado = cifrado[:-1] + bytes([cifrado[-1] ^ 1])
         with self.assertRaisesRegex(copia.ErrorCopia, "dañada"):
             copia.descifrar_datos(alterado, "frase larga de prueba")
+
+    def test_valida_y_cifra_copia_sqlite_del_escritorio(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta_db = Path(carpeta) / "empresa.db"
+            db = sqlite3.connect(ruta_db)
+            for tabla in ("clientes", "facturas", "proveedores"):
+                db.execute(f'CREATE TABLE "{tabla}" (id INTEGER PRIMARY KEY)')
+            db.execute("INSERT INTO clientes DEFAULT VALUES")
+            db.execute("INSERT INTO facturas DEFAULT VALUES")
+            db.commit()
+            db.close()
+            zip_escritorio = copia.crear_zip_escritorio(ruta_db.read_bytes())
+
+        manifiesto = copia.comprobar_zip(zip_escritorio)
+        self.assertEqual(manifiesto["alcance_copia"], "escritorio")
+        self.assertEqual(manifiesto["tablas"]["clientes"]["filas"], 1)
+        cifrado = copia.cifrar_datos(zip_escritorio, "frase larga de prueba")
+        self.assertEqual(copia.descifrar_datos(cifrado, "frase larga de prueba"), zip_escritorio)
+
+    def test_crea_copia_consistente_del_escritorio_y_la_sincroniza_cifrada(self):
+        origen = self.carpeta / "empresa.db"
+        db = sqlite3.connect(origen)
+        for tabla in ("clientes", "facturas", "proveedores"):
+            db.execute(f'CREATE TABLE "{tabla}" (id INTEGER PRIMARY KEY)')
+        db.execute("INSERT INTO clientes DEFAULT VALUES")
+        db.execute("INSERT INTO facturas DEFAULT VALUES")
+        db.execute("INSERT INTO proveedores DEFAULT VALUES")
+        db.commit()
+        db.close()
+        with (patch.object(copia, "CARPETA", self.carpeta / "copias"),
+              patch.object(copia, "BASE_ESCRITORIO", origen),
+              patch.object(copia, "onedrive_activado", return_value=True),
+              patch.object(copia, "sincronizar_copia_cifrada") as sincronizar):
+            copia.crear_copia_escritorio()
+
+        archivo = self.carpeta / "copias" / f"alucarpin-escritorio-{copia.datetime.now():%Y-%m-%d}.zip"
+        self.assertTrue(archivo.is_file())
+        manifiesto = copia.comprobar_zip(archivo.read_bytes())
+        self.assertEqual(manifiesto["tablas"]["clientes"]["filas"], 1)
+        self.assertEqual(manifiesto["tablas"]["facturas"]["filas"], 1)
+        sincronizar.assert_called_once_with(archivo)
+        db = sqlite3.connect(origen)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM clientes").fetchone()[0], 1)
+        db.close()
 
     def test_publica_solo_copia_cifrada_en_carpeta_onedrive(self):
         local = self.carpeta / "alucarpin-aplicacion-2026-10-06.zip"
@@ -190,6 +235,25 @@ class CopiasDiariasTests(unittest.TestCase):
         self.assertEqual(len(nombres), 30)
         self.assertNotIn("alucarpin-aplicacion-2026-09-01.zip", nombres)
         self.assertTrue(any(copia.datetime.now().strftime("%Y-%m-%d") in nombre for nombre in nombres))
+
+    def test_retencion_cifrada_conserva_30_copias_de_cada_tipo(self):
+        for dia in range(1, 32):
+            (self.carpeta / f"alucarpin-aplicacion-2026-09-{dia:02}.zip.enc").write_bytes(b"app")
+            (self.carpeta / f"alucarpin-escritorio-2026-09-{dia:02}.zip.enc").write_bytes(b"desktop")
+        copia.recortar_cifradas(self.carpeta)
+        app = sorted(self.carpeta.glob("alucarpin-aplicacion-*.zip.enc"))
+        escritorio = sorted(self.carpeta.glob("alucarpin-escritorio-*.zip.enc"))
+        self.assertEqual(len(app), 30)
+        self.assertEqual(len(escritorio), 30)
+        self.assertFalse((self.carpeta / "alucarpin-aplicacion-2026-09-01.zip.enc").exists())
+        self.assertFalse((self.carpeta / "alucarpin-escritorio-2026-09-01.zip.enc").exists())
+
+    def test_error_de_copia_escritorio_no_impide_intentar_copia_de_aplicacion(self):
+        with (patch.object(copia, "crear_copia_escritorio", side_effect=copia.ErrorCopia("sin base")),
+              patch.object(copia, "descargar_copia") as descargar,
+              self.assertRaisesRegex(copia.ErrorCopia, "sin base")):
+            copia.ejecutar_copias_diarias()
+        descargar.assert_called_once_with()
 
     def test_fallo_red_y_respuesta_no_zip_no_crean_archivos(self):
         casos = (
