@@ -28,7 +28,6 @@ COPY app_web/costes_dia.js ./app_web/
 COPY app_web/obra.html app_web/obra.js app_web/exportar.js ./app_web/
 COPY app_web/tareas.html app_web/tareas.css app_web/tareas.js ./app_web/
 COPY app_web/inicio_ayudante.html app_web/almacen.html app_web/almacen.css app_web/almacen.js ./app_web/
-COPY empresa.db ./empresa.db
 
 ENV ALUCARPIN_DATABASE=/app/empresa.db
 ENV PORT=8000

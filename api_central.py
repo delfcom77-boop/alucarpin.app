@@ -363,6 +363,44 @@ def inicializar_base_datos():
     db.execute("CREATE INDEX IF NOT EXISTS idx_jornadas_faenas_faena_fecha ON jornadas_faenas (faena_id, fecha)")
     db.execute("CREATE TABLE IF NOT EXISTS presupuestos (id INTEGER PRIMARY KEY AUTOINCREMENT, cliente TEXT NOT NULL, num_presupuesto TEXT, fecha TEXT, bruto REAL NOT NULL DEFAULT 0, iva REAL NOT NULL DEFAULT 0, total_iva REAL NOT NULL DEFAULT 0, presupuesto_iva REAL NOT NULL DEFAULT 0, efectivo REAL NOT NULL DEFAULT 0, estado TEXT, presupuesto_final REAL NOT NULL DEFAULT 0, estado_revision TEXT NOT NULL DEFAULT 'Validado', creado_en TEXT DEFAULT CURRENT_TIMESTAMP, actualizado_en TEXT DEFAULT CURRENT_TIMESTAMP)")
     db.execute("CREATE TABLE IF NOT EXISTS fichajes_ayudantes (id INTEGER PRIMARY KEY AUTOINCREMENT, ayudante_id INTEGER NOT NULL, fecha TEXT NOT NULL, tipo_destino TEXT NOT NULL DEFAULT 'pendiente', cliente TEXT NOT NULL, obra TEXT NOT NULL, ubicacion TEXT NOT NULL DEFAULT '', poblacion TEXT NOT NULL DEFAULT '', num_presupuesto TEXT, trabajo_propio_id INTEGER, presupuesto_id INTEGER, estado_revision TEXT NOT NULL DEFAULT 'Pendiente de revisar', confirmado_ayudante INTEGER NOT NULL DEFAULT 0, sincronizado INTEGER NOT NULL DEFAULT 0, creado_en TEXT DEFAULT CURRENT_TIMESTAMP, actualizado_en TEXT DEFAULT CURRENT_TIMESTAMP)")
+    if "faena_id_vinculada" not in {
+        fila["name"] for fila in db.execute("PRAGMA table_info(fichajes_ayudantes)")
+    }:
+        db.execute("ALTER TABLE fichajes_ayudantes ADD COLUMN faena_id_vinculada INTEGER")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS liquidaciones ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "ayudante_id INTEGER NOT NULL REFERENCES ayudantes(id), "
+        "desde TEXT NOT NULL, hasta TEXT NOT NULL, precio_dia REAL NOT NULL, "
+        "importe_pagado REAL NOT NULL DEFAULT 0, fecha_pago TEXT, "
+        "creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+        "actualizado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    )
+    for tabla, alternativa, referencia in (
+        ("gastos_faenas_extras", "gasto_faenas", "faena_id INTEGER NOT NULL"),
+        ("gastos_presupuestos", "gasto_presupuesto", "num_presupuesto TEXT NOT NULL"),
+    ):
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)",
+            (tabla, alternativa),
+        ).fetchone():
+            continue
+        db.execute(
+            f"CREATE TABLE IF NOT EXISTS {tabla} ("
+            f"id INTEGER PRIMARY KEY AUTOINCREMENT, {referencia}, "
+            "concepto TEXT NOT NULL, proveedor TEXT, fecha TEXT, importe REAL, "
+            "bruto REAL, iva REAL, estado_pago TEXT, forma_pago TEXT, "
+            "fecha_extra TEXT, tipo_iva TEXT, importe_pagado REAL DEFAULT 0, "
+            "resto_pago REAL, pagado REAL, numero_documento TEXT, "
+            "categoria TEXT DEFAULT 'Extras')"
+        )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS pagos_gastos ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, gasto_id INTEGER, fecha TEXT, "
+        "importe_banco REAL, importe_efectivo REAL, observaciones TEXT, "
+        "tipo_gasto TEXT DEFAULT 'presupuesto', importe REAL DEFAULT 0, "
+        "forma_pago TEXT DEFAULT 'Transferencia')"
+    )
     db.execute("CREATE TABLE IF NOT EXISTS trabajos_propios (id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, fecha_inicio TEXT NOT NULL, fecha_fin TEXT, cliente TEXT NOT NULL, obra TEXT NOT NULL, ubicacion TEXT NOT NULL DEFAULT '', poblacion TEXT NOT NULL DEFAULT '', observaciones TEXT NOT NULL DEFAULT '', num_presupuesto TEXT, importe REAL NOT NULL DEFAULT 0, estado_cobro TEXT NOT NULL DEFAULT 'No cobrado', forma_pago TEXT NOT NULL DEFAULT '', fecha_cobro TEXT, estado_revision TEXT NOT NULL DEFAULT 'Validado', creado_en TEXT DEFAULT CURRENT_TIMESTAMP, actualizado_en TEXT DEFAULT CURRENT_TIMESTAMP)")
     db.execute("CREATE TABLE IF NOT EXISTS citas_agenda (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, hora TEXT NOT NULL, duracion_minutos INTEGER NOT NULL DEFAULT 60, tipo TEXT NOT NULL DEFAULT 'visita', cliente TEXT NOT NULL DEFAULT '', ubicacion TEXT NOT NULL DEFAULT '', poblacion TEXT NOT NULL DEFAULT '', telefono TEXT NOT NULL DEFAULT '', observaciones TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'Pendiente', creado_en TEXT DEFAULT CURRENT_TIMESTAMP, actualizado_en TEXT DEFAULT CURRENT_TIMESTAMP)")
     if "convertida_en" not in {fila["name"] for fila in db.execute("PRAGMA table_info(citas_agenda)")}:

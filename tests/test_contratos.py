@@ -1,4 +1,8 @@
+from contextlib import closing, contextmanager
+from datetime import date
 from pathlib import Path
+import sqlite3
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -42,3 +46,93 @@ class ContratosTests(unittest.TestCase):
                 api.conexion()
         self.assertEqual(error.exception.status_code, 503)
         local.assert_not_called()
+
+
+class InicializacionSqliteTests(unittest.TestCase):
+    def setUp(self):
+        import api_central as api
+
+        self.api = api
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        ruta = Path(carpeta.name) / "prueba.db"
+
+        @contextmanager
+        def conexion():
+            with closing(sqlite3.connect(ruta)) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA foreign_keys = ON")
+                with db:
+                    yield db
+
+        for cambio in (
+            patch.object(api, "DATABASE_URL", None),
+            patch.object(api, "DATABASE_PATH", ruta),
+            patch.object(api, "conexion", conexion),
+        ):
+            cambio.start()
+            self.addCleanup(cambio.stop)
+        api.startup()
+        self.administrador = {"rol": "administrador"}
+
+    def test_fichajes_y_liquidaciones_se_conservan_al_reiniciar(self):
+        api = self.api
+        with api.conexion() as db:
+            ayudante_id = db.execute(
+                "INSERT INTO ayudantes (nombre) VALUES ('Ayudante de prueba') RETURNING id"
+            ).fetchone()["id"]
+        dia = date(2026, 1, 2)
+        fichaje = api.crear_fichaje(
+            api.FichajeCreate(
+                ayudante_id=ayudante_id, fecha=dia, cliente="Prueba", obra="Prueba",
+            ),
+            self.administrador,
+        )
+        self.assertIsNone(fichaje["faena_id_vinculada"])
+        self.assertFalse(
+            api.listar_fichajes(ayudante_id, None, None, self.administrador)[0]["pagado"]
+        )
+        api.crear_liquidacion(
+            api.PagoCreate(
+                ayudante_id=ayudante_id, desde=dia, hasta=dia,
+                precio_dia=50, importe_pagado=50,
+            ),
+            self.administrador,
+        )
+        api.startup()
+        registros = api.listar_fichajes(ayudante_id, None, None, self.administrador)
+        self.assertEqual([registro["id"] for registro in registros], [fichaje["id"]])
+        self.assertTrue(registros[0]["pagado"])
+
+    def test_gastos_y_pagos_se_conservan_con_tablas_alternativas(self):
+        api = self.api
+        with api.conexion() as db:
+            faena_id = db.execute(
+                "INSERT INTO faenas (cliente,obra) VALUES ('Prueba','Prueba') RETURNING id"
+            ).fetchone()["id"]
+            db.execute(
+                "INSERT INTO presupuestos (cliente,num_presupuesto) VALUES ('Prueba','P-PRUEBA')"
+            )
+        for tipo, referencia, tabla, alternativa in (
+            ("faena", {"faena_id": faena_id}, "gastos_faenas_extras", "gasto_faenas"),
+            ("presupuesto", {"num_presupuesto": "P-PRUEBA"}, "gastos_presupuestos", "gasto_presupuesto"),
+        ):
+            with self.subTest(tipo=tipo):
+                gasto = api.crear_gasto(
+                    api.GastoCreate(tipo=tipo, concepto="Prueba", importe=100, **referencia),
+                    self.administrador,
+                )
+                api.registrar_pago_gasto(
+                    tipo, gasto["id"], api.PagoGastoCreate(importe=40), self.administrador,
+                )
+                pagos = api.listar_pagos_gasto(tipo, gasto["id"], self.administrador)
+                self.assertEqual([pago["importe"] for pago in pagos], [40])
+                with api.conexion() as db:
+                    db.execute(f"ALTER TABLE {tabla} RENAME TO {alternativa}")
+
+        api.startup()
+        gastos = api.listar_gastos(None, self.administrador)
+        self.assertCountEqual(
+            [(gasto["tipo"], gasto["pendiente"]) for gasto in gastos],
+            [("faena", 60), ("presupuesto", 60)],
+        )

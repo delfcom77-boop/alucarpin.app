@@ -28,6 +28,8 @@ Administracion → Configuracion permite descargar una copia nativa de todos los
 
 Docker instala el cliente PostgreSQL para `pg_dump`; las herramientas deben ser compatibles con la version del servidor. En Windows, `Configurar copias diarias.bat` configura una descarga local diaria de solo lectura a `%USERPROFILE%\AlucarpinCopias`, conserva 30 copias y guarda la contraseña en el Administrador de credenciales. Si se configura **Configurar copia cifrada OneDrive.bat**, solo se sincronizan archivos cifrados a `%OneDrive%\AlucarpinCopias`; la frase de cifrado debe guardarse aparte para permitir la recuperacion. Supabase sigue siendo la base activa; el PC debe estar encendido, conectado y con la sesion de Windows iniciada. Si `DATABASE_URL` falla, la API devuelve un error y no cambia silenciosamente a SQLite. Sin esa variable sigue disponible el modo SQLite explicito.
 
+La imagen de Render no incluye la `empresa.db` local: `DATABASE_URL` debe estar configurada para acceder a los datos persistentes. Sin ella, la API usa SQLite y crea una base nueva dentro del contenedor. El inicio prepara las tablas de fichajes, liquidaciones, gastos y pagos sin importar los datos del PC.
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                     SUPABASE (PostgreSQL)                   │
@@ -41,7 +43,7 @@ Docker instala el cliente PostgreSQL para `pg_dump`; las herramientas deben ser 
 │ • menu_principal.py         │  │ • api_central.py            │
 │ • form_contabilidad.py      │  │ • app_web/administrador.html│
 │ • sincronizacion_app.py     │  │ • app_web/agenda.html       │
-│ • SQLite (empresa.db)       │  │ • SQLite (empresa.db)       │
+│ • SQLite (empresa.db)       │  │ • PostgreSQL (DATABASE_URL)│
 │                             │  │ • Render (https://...)      │
 └─────────────────────────────┘  └─────────────────────────────┘
 ```
@@ -448,7 +450,7 @@ alucarpin.app/
 │   ├── mi_control.html         # Trabajos propios
 │   └── pwa.js                  # Service worker
 ├── requirements-api.txt        # Dependencias Python
-├── empresa.db                  # Base de datos SQLite
+├── empresa.db                  # SQLite local, ignorada por Git
 └── render.yaml                 # Config deploy Render
 
 EmpresaPython/
