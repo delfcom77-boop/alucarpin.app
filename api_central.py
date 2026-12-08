@@ -440,6 +440,10 @@ def inicializar_base_datos():
     if DATABASE_URL:
         with conexion() as db:
             db.execute("SELECT 1")
+            db.execute(
+                "ALTER TABLE fichajes_ayudantes "
+                "ADD COLUMN IF NOT EXISTS faena_id_vinculada BIGINT REFERENCES faenas(id)"
+            )
             inicializar_importes(db, True)
             inicializar_usuarios(db)
             db.execute("ALTER TABLE citas_agenda ADD COLUMN IF NOT EXISTS convertida_en TIMESTAMP")
