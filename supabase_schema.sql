@@ -1,3 +1,4 @@
+-- El arranque de la API completa las tablas auxiliares que no se declaran aqui.
 CREATE TABLE IF NOT EXISTS ayudantes (
     id INTEGER PRIMARY KEY,
     nombre TEXT NOT NULL,
@@ -69,37 +70,6 @@ CREATE TABLE IF NOT EXISTS trabajos_propios (
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-ALTER TABLE trabajos_propios ADD COLUMN IF NOT EXISTS cuenta_uid TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_trabajo_cuenta_uid
-    ON trabajos_propios(cuenta_uid) WHERE cuenta_uid IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS movimientos_reparaciones (
-    id TEXT PRIMARY KEY,
-    trabajo_id BIGINT NOT NULL REFERENCES trabajos_propios(id),
-    clase TEXT NOT NULL CHECK(clase IN ('ingreso','gasto')),
-    fecha TEXT,
-    importe DOUBLE PRECISION NOT NULL CHECK(importe >= 0),
-    importe_pagado DOUBLE PRECISION NOT NULL DEFAULT 0
-        CHECK(importe_pagado >= 0 AND importe_pagado <= importe),
-    forma_pago TEXT NOT NULL,
-    concepto TEXT NOT NULL DEFAULT '',
-    proveedor TEXT NOT NULL DEFAULT '',
-    categoria TEXT NOT NULL DEFAULT 'Otros',
-    version INTEGER NOT NULL DEFAULT 1,
-    version_base INTEGER NOT NULL DEFAULT 0,
-    eliminado INTEGER NOT NULL DEFAULT 0,
-    historico INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_movimientos_reparacion
-    ON movimientos_reparaciones(trabajo_id, clase);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_cobro_historico_reparacion
-    ON movimientos_reparaciones(trabajo_id) WHERE historico=1;
-
-ALTER TABLE faenas ADD COLUMN IF NOT EXISTS importe_acordado
-DOUBLE PRECISION CHECK (importe_acordado >= 0);
-
-ALTER TABLE pagos_faenas ADD COLUMN IF NOT EXISTS beneficiario TEXT NOT NULL DEFAULT '';
-
 CREATE TABLE IF NOT EXISTS jornadas_faenas (
     id BIGSERIAL PRIMARY KEY,
     faena_id BIGINT NOT NULL REFERENCES faenas(id) ON DELETE RESTRICT,
@@ -118,43 +88,8 @@ CREATE TABLE IF NOT EXISTS jornadas_faenas (
 CREATE INDEX IF NOT EXISTS idx_jornadas_faenas_faena_fecha
     ON jornadas_faenas (faena_id, fecha);
 
-CREATE TABLE IF NOT EXISTS diario_trabajo (
-    solicitud_id TEXT PRIMARY KEY,
-    contenido_hash TEXT NOT NULL,
-    usuario_id BIGINT NOT NULL,
-    origen TEXT NOT NULL,
-    origen_id BIGINT NOT NULL,
-    fecha DATE NOT NULL,
-    tipo TEXT NOT NULL,
-    cliente TEXT NOT NULL,
-    obra TEXT NOT NULL,
-    ubicacion TEXT NOT NULL,
-    poblacion TEXT NOT NULL,
-    observaciones TEXT NOT NULL,
-    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (origen, origen_id, fecha)
-);
-
 CREATE INDEX IF NOT EXISTS idx_trabajos_propios_fecha
     ON trabajos_propios (fecha_inicio);
-
-CREATE TABLE IF NOT EXISTS estados_ejecucion_trabajos (
-    trabajo_id INTEGER PRIMARY KEY REFERENCES trabajos_propios(id) ON DELETE CASCADE,
-    estado TEXT NOT NULL CHECK (estado IN ('Pendiente', 'Terminado')),
-    actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS estados_ejecucion_faenas (
-    faena_id BIGINT PRIMARY KEY REFERENCES faenas(id) ON DELETE CASCADE,
-    estado TEXT NOT NULL CHECK (estado IN ('Pendiente', 'Terminado')),
-    actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS estados_ejecucion_presupuestos (
-    presupuesto_id BIGINT PRIMARY KEY REFERENCES presupuestos(id) ON DELETE CASCADE,
-    estado TEXT NOT NULL CHECK (estado IN ('Pendiente', 'Terminado')),
-    actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
 
     CREATE TABLE IF NOT EXISTS remates (
         id BIGSERIAL PRIMARY KEY,
@@ -171,7 +106,6 @@ CREATE TABLE IF NOT EXISTS estados_ejecucion_presupuestos (
         medida_1 DOUBLE PRECISION NOT NULL DEFAULT 0,
         medida_2 DOUBLE PRECISION NOT NULL DEFAULT 0,
         medida_3 DOUBLE PRECISION NOT NULL DEFAULT 0,
-        medida_4 DOUBLE PRECISION NOT NULL DEFAULT 0,
         largura DOUBLE PRECISION NOT NULL,
         cantidad INTEGER NOT NULL DEFAULT 1,
         observaciones TEXT NOT NULL DEFAULT '',
@@ -199,8 +133,6 @@ CREATE TABLE IF NOT EXISTS citas_agenda (
 
 CREATE INDEX IF NOT EXISTS idx_citas_agenda_fecha_hora
     ON citas_agenda (fecha, hora);
-
-ALTER TABLE citas_agenda ADD COLUMN IF NOT EXISTS convertida_en TIMESTAMP;
 
 CREATE TABLE IF NOT EXISTS seguimientos_agenda (
     id BIGSERIAL PRIMARY KEY,
@@ -332,65 +264,3 @@ UPDATE seguimientos_agenda
 SET creado_en = COALESCE(creado_en, CURRENT_TIMESTAMP),
     actualizado_en = COALESCE(actualizado_en, CURRENT_TIMESTAMP)
 WHERE creado_en IS NULL OR actualizado_en IS NULL;
--- Tareas independientes de citas, gastos y dias trabajados.
-CREATE TABLE IF NOT EXISTS tareas (
-    id TEXT PRIMARY KEY,
-    titulo TEXT NOT NULL,
-    tipo TEXT NOT NULL,
-    cliente TEXT NOT NULL,
-    obra TEXT NOT NULL,
-    notas TEXT NOT NULL,
-    fecha_prevista TEXT NOT NULL,
-    prioridad TEXT NOT NULL,
-    estado TEXT NOT NULL,
-    creado_en TEXT NOT NULL,
-    actualizado_en TEXT NOT NULL,
-    hecha_en TEXT NOT NULL,
-    version INTEGER NOT NULL CHECK (version > 0)
-);
-ALTER TABLE tareas ENABLE ROW LEVEL SECURITY;
-
--- Stock compartido: cantidades en milesimas para evitar errores de redondeo.
-CREATE TABLE IF NOT EXISTS almacen_responsables (
-    usuario_id BIGINT PRIMARY KEY
-);
-ALTER TABLE almacen_responsables ENABLE ROW LEVEL SECURITY;
-CREATE TABLE IF NOT EXISTS almacen_carpetas (
-    id TEXT PRIMARY KEY,
-    nombre TEXT NOT NULL,
-    nombre_clave TEXT NOT NULL UNIQUE,
-    creado_en TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS almacen_materiales (
-    id TEXT PRIMARY KEY,
-    nombre TEXT NOT NULL,
-    nombre_clave TEXT NOT NULL UNIQUE,
-    unidad TEXT NOT NULL,
-    cantidad BIGINT NOT NULL CHECK(cantidad>=0 AND cantidad<=1000000000),
-    minimo BIGINT CHECK(minimo>=0 AND minimo<=1000000000),
-    activo INTEGER NOT NULL DEFAULT 1,
-    version INTEGER NOT NULL DEFAULT 1,
-    creado_en TEXT NOT NULL,
-    actualizado_en TEXT NOT NULL,
-    alta_firma TEXT NOT NULL,
-    alta_usuario BIGINT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS almacen_movimientos (
-    id TEXT PRIMARY KEY,
-    material_id TEXT NOT NULL REFERENCES almacen_materiales(id),
-    tipo TEXT NOT NULL,
-    cantidad BIGINT NOT NULL,
-    stock_anterior BIGINT NOT NULL,
-    stock_resultante BIGINT NOT NULL,
-    nombre TEXT NOT NULL,
-    unidad TEXT NOT NULL,
-    motivo TEXT NOT NULL,
-    creado_en TEXT NOT NULL,
-    solicitud_firma TEXT NOT NULL,
-    usuario_id BIGINT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_almacen_movimientos_fecha ON almacen_movimientos(creado_en, id);
-ALTER TABLE almacen_materiales ENABLE ROW LEVEL SECURITY;
-ALTER TABLE almacen_movimientos ENABLE ROW LEVEL SECURITY;
-ALTER TABLE almacen_materiales ADD COLUMN IF NOT EXISTS carpeta_id TEXT REFERENCES almacen_carpetas(id);
-ALTER TABLE almacen_carpetas ENABLE ROW LEVEL SECURITY;
