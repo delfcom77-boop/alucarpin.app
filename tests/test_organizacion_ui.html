@@ -33,7 +33,35 @@
         ],
         '/usuarios': [{ id: 1, usuario: 'prueba', rol: 'ayudante', activo: true }],
         '/gastos': [],
+        '/conflictos-sincronizacion': [
+          {
+            id: 31, tipo_registro: 'faena', id_local: '7', id_remoto: 7,
+            estado: 'pendiente',
+            base_comun: { obra: 'Obra común' },
+            version_escritorio: { obra: 'Obra PC' },
+            version_app: { obra: 'Obra app' },
+          },
+          {
+            id: 32, tipo_registro: 'fichaje', id_local: '9', estado: 'pendiente',
+            base_comun: null,
+            version_escritorio: { cliente: 'Cliente PC' },
+            version_app: { cliente: 'Cliente app' },
+          },
+          {
+            id: 33, tipo_registro: 'faena', id_local: '10', estado: 'pendiente',
+            base_comun: { obra: 'Obra común' },
+            version_escritorio: { _eliminado: true },
+            version_app: { obra: 'Obra app' },
+          },
+          {
+            id: 34, tipo_registro: 'faena', id_local: '11', id_remoto: null,
+            estado: 'pendiente', base_comun: null,
+            version_escritorio: { obra: 'Obra PC' },
+            version_app: { obra: 'Obra app' },
+          },
+        ],
       };
+      window.tablas = tablas;
       let siguiente = 20;
       window.fetch = async (url, opciones = {}) => {
         const metodo = opciones.method || 'GET';
@@ -44,7 +72,12 @@
         const base = '/' + ruta.split('/')[1];
         const id = Number(ruta.split('/')[2]);
         let datos = tablas[ruta] || [];
-        if (metodo === 'POST' && /^\/faenas\/\d+\/cobros$/.test(ruta)) {
+        if (metodo === 'POST' && /^\/conflictos-sincronizacion\/\d+\/resolver$/.test(ruta)) {
+          const conflicto = tablas['/conflictos-sincronizacion'].find(item => item.id === id);
+          conflicto.opcion_solicitada = JSON.parse(opciones.body).opcion;
+          conflicto.solicitado_por = 'administrador';
+          datos = { ...conflicto };
+        } else if (metodo === 'POST' && /^\/faenas\/\d+\/cobros$/.test(ruta)) {
           const faena = tablas['/faenas'].find(item => item.id === id);
           const cobro = JSON.parse(opciones.body);
           faena.importe_cobrado += cobro.importe_iva + cobro.importe_b;
@@ -236,6 +269,27 @@
       [d, w] = await cargar('configuracion.html');
       await esperar(() => d.querySelector('#usuarios .cambiar-estado'));
       comprobar(!d.querySelector('#formulario-faena,#jornadas-pago'), 'Configuracion mezcla trabajo y pagos');
+      await esperar(() => d.querySelector('#lista-conflictos .solicitar-resolucion'));
+      const tarjetaConflicto = d.querySelector('#lista-conflictos .conflicto-card');
+      comprobar(tarjetaConflicto.querySelectorAll('.solicitar-resolucion').length === 2
+        && !d.querySelectorAll('#lista-conflictos .conflicto-card')[1].querySelector('.solicitar-resolucion')
+        && !d.querySelectorAll('#lista-conflictos .conflicto-card')[2].querySelector('.solicitar-resolucion')
+        && d.querySelectorAll('#lista-conflictos .conflicto-card')[3].querySelector('[data-opcion="app"]').disabled,
+      'Muestra acciones para tipos no resolubles desde el escritorio');
+      tarjetaConflicto.querySelector('[data-opcion="app"]').click();
+      await esperar(() => w.solicitudes.some(s => s.url === '/conflictos-sincronizacion/31/resolver'));
+      await esperar(() => {
+        const tarjetaActualizada = d.querySelector('#lista-conflictos .conflicto-card');
+        return tarjetaActualizada && tarjetaActualizada.textContent.includes('Decisión pendiente');
+      });
+      comprobar(d.querySelector('#lista-conflictos .conflicto-card').textContent.includes('El programa aún debe aplicarla'),
+      'Presenta la solicitud web como si ya estuviera aplicada');
+      const solicitudWeb = w.solicitudes.find(s => s.url === '/conflictos-sincronizacion/31/resolver');
+      comprobar(solicitudWeb.datos.opcion === 'app'
+        && w.tablas['/conflictos-sincronizacion'][0].estado === 'pendiente',
+      'No registra la decisión pendiente sin resolver el conflicto');
+      d.querySelector('#lista-conflictos .conflicto-card [data-opcion="escritorio"]').click();
+      await esperar(() => w.tablas['/conflictos-sincronizacion'][0].opcion_solicitada === 'escritorio');
       d.querySelector('#nombre-ayudante').value = 'Nuevo ayudante';
       d.querySelector('#formulario-ayudante').requestSubmit();
       await esperar(() => d.querySelector('#ayudantes').textContent.includes('Nuevo ayudante'));
@@ -246,7 +300,7 @@
       const ids = [...d.querySelectorAll('[id]')].map(elemento => elemento.id);
       comprobar(new Set(ids).size === ids.length, 'Identificadores duplicados');
       comprobar(d.documentElement.scrollWidth <= w.innerWidth, 'Configuracion desborda el movil');
-      document.querySelector('#resultado').textContent = 'OK: jornadas unificadas, filtros compartidos, altas/edicion/borrado simulados, pagos, CSV, borradores, errores y movil.';
+      document.querySelector('#resultado').textContent = 'OK: jornadas, filtros, operaciones, CSV, conflictos pendientes, tipos protegidos, errores y móvil.';
     })().catch(error => { document.querySelector('#resultado').textContent = 'ERROR: ' + error.message; throw error; });
   </script>
 </body>

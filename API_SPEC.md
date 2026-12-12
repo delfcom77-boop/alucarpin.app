@@ -20,15 +20,15 @@ No hay ruta de restauracion. `respaldo.py` restaura copias confiables solo en de
 
 Si `DATABASE_URL` esta configurada, una conexion PostgreSQL fallida produce 503 y el inicio falla explicitamente. Nunca se abre SQLite como sustituto. Sin `DATABASE_URL`, se mantiene el modo SQLite explicito.
 
-## Historial de conflictos de sincronizacion (administrador; incompleto)
+## Historial de conflictos de sincronizacion (administrador)
 
-`GET /conflictos-sincronizacion?estado=pendiente|resuelto|todos` lista el historial; `estado` es opcional y por defecto `pendiente`. Cada elemento incluye el tipo e identificadores del registro, la ultima version comun, las versiones de escritorio y app, el estado y los datos de resolucion. Solo los administradores pueden consultar o registrar conflictos.
+`GET /conflictos-sincronizacion?estado=pendiente|resuelto|todos` lista el historial; `estado` es opcional y por defecto `pendiente`. Cada elemento incluye el tipo e identificadores del registro, la ultima version comun, las versiones de escritorio y app, el estado, la decision solicitada desde la web y los datos de resolucion. Solo los administradores pueden consultar o registrar conflictos.
 
 `POST /conflictos-sincronizacion` recibe `tipo_registro`, `id_local`, `version_escritorio` y `version_app`; `id_remoto` y `base_comun` son opcionales. Los tipos admitidos son `faena`, `presupuesto`, `gasto_faena`, `gasto_presupuesto`, `pago_faena`, `pago_ingreso`, `pago_gasto`, `pago_jornada`, `liquidacion`, `jornada_faena`, `trabajo_propio`, `cita_agenda`, `seguimiento_agenda`, `fichaje` y `ayudante`. Los conflictos de gasto requieren `id_remoto`. Devuelve 201; otro conflicto pendiente del mismo tipo e identificador local devuelve 409; una base no disponible devuelve 503. Registrar el historial no modifica el registro de negocio.
 
-`POST /conflictos-sincronizacion/{conflicto_id}/resolver` esta reservado y, aunque recibe una opcion `escritorio`, `app` o `combinada` (esta ultima requiere `version_combinada`), responde 501: no aplica ninguna version ni cambia el estado del conflicto.
+`POST /conflictos-sincronizacion/{conflicto_id}/resolver` recibe `{"opcion":"escritorio"|"app"}` y devuelve 202 al guardar la decision solicitada. No modifica el registro de negocio ni marca el conflicto como resuelto. El programa de escritorio aplica la decision a su SQLite y PostgreSQL durante la siguiente sincronizacion; solo entonces el historial pasa a `resuelto`. Si el conflicto se ha cerrado devuelve 409; si no existe, 404; y no se admiten solicitudes web para `fichaje`, `ayudante`, borrado de faena, cambio del numero de presupuesto o version de app sin identificador remoto (409). La decision puede cambiarse mientras el conflicto siga pendiente. La resolucion se limita a versiones de escritorio o app; la combinacion editada no esta habilitada.
 
-SQLite crea y actualiza la tabla al iniciar la API. PostgreSQL requiere aplicar manualmente [`migracion_conflictos_sincronizacion.sql`](migracion_conflictos_sincronizacion.sql); no ejecutar la migracion ni desplegar la vista en produccion hasta autorizar ese paso.
+SQLite crea y actualiza la tabla al iniciar la API. PostgreSQL requiere aplicar manualmente [`migracion_conflictos_sincronizacion.sql`](migracion_conflictos_sincronizacion.sql) antes de desplegar esta version; esta migracion no se ejecuta automaticamente.
 
 ## Base URL
 ```

@@ -38,6 +38,16 @@ class MigracionConflictosPostgresTests(unittest.TestCase):
         self.assertTrue(db.execute(
             "SELECT relrowsecurity FROM pg_class WHERE oid='conflictos_sincronizacion'::regclass"
         ).fetchone()[0])
+        self.assertEqual(
+            db.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = current_schema() "
+                "AND table_name = 'conflictos_sincronizacion' "
+                "AND column_name IN ('opcion_solicitada', 'solicitado_en', 'solicitado_por') "
+                "ORDER BY column_name"
+            ).fetchall(),
+            [("opcion_solicitada",), ("solicitado_en",), ("solicitado_por",)],
+        )
         with self.assertRaises(psycopg.errors.UniqueViolation):
             with db.transaction():
                 db.execute(insertar)

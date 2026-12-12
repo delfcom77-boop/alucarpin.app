@@ -12,7 +12,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from fastapi.staticfiles import StaticFiles
 from base_datos import ruta_base_datos
 from autenticacion import crear_token, inicializar_usuarios, password_valida, usuario_desde_token
@@ -339,17 +339,18 @@ class ConflictoSincronizacionCreate(BaseModel):
     version_app: dict
 
 
-class ConflictoSincronizacionResolucion(BaseModel):
-    opcion: Literal["escritorio", "app", "combinada"]
-    version_combinada: Optional[dict] = None
+class ConflictoSincronizacionSolicitud(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    @model_validator(mode="after")
-    def validar_version_combinada(self):
-        if self.opcion == "combinada" and self.version_combinada is None:
-            raise ValueError("La resolución combinada necesita una versión editada.")
-        if self.opcion != "combinada" and self.version_combinada is not None:
-            raise ValueError("Solo la opción combinada admite una versión editada.")
-        return self
+    opcion: Literal["escritorio", "app"]
+
+
+TIPOS_RESOLUBLES_DESDE_ESCRITORIO = frozenset({
+    "faena", "presupuesto", "gasto_faena", "gasto_presupuesto",
+    "pago_faena", "pago_ingreso", "pago_gasto", "pago_jornada",
+    "liquidacion", "jornada_faena", "trabajo_propio", "cita_agenda",
+    "seguimiento_agenda",
+})
 
 
 def conexion():
@@ -401,6 +402,11 @@ def crear_tabla_conflictos_sqlite(db):
                 opcion_resuelta IN ('escritorio', 'app', 'combinada')
             ),
             version_resuelta TEXT,
+            opcion_solicitada TEXT CHECK (
+                opcion_solicitada IN ('escritorio', 'app')
+            ),
+            solicitado_en TEXT,
+            solicitado_por TEXT,
             creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             resuelto_en TEXT,
             resuelto_por TEXT
@@ -419,6 +425,26 @@ def crear_tabla_conflictos_sqlite(db):
             "FROM conflictos_sincronizacion_legacy"
         )
         db.execute("DROP TABLE conflictos_sincronizacion_legacy")
+    columnas = {
+        fila[1]
+        for fila in db.execute(
+            "PRAGMA table_info(conflictos_sincronizacion)"
+        )
+    }
+    if "opcion_solicitada" not in columnas:
+        db.execute(
+            "ALTER TABLE conflictos_sincronizacion ADD COLUMN "
+            "opcion_solicitada TEXT CHECK "
+            "(opcion_solicitada IN ('escritorio', 'app'))"
+        )
+    if "solicitado_en" not in columnas:
+        db.execute(
+            "ALTER TABLE conflictos_sincronizacion ADD COLUMN solicitado_en TEXT"
+        )
+    if "solicitado_por" not in columnas:
+        db.execute(
+            "ALTER TABLE conflictos_sincronizacion ADD COLUMN solicitado_por TEXT"
+        )
     db.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_conflictos_sinc_pendiente_registro "
         "ON conflictos_sincronizacion (tipo_registro, id_local) "
@@ -638,7 +664,8 @@ def listar_conflictos_sincronizacion(
     consulta = (
         "SELECT id, tipo_registro, id_local, id_remoto, base_comun, "
         "version_escritorio, version_app, estado, opcion_resuelta, "
-        "version_resuelta, creado_en, resuelto_en, resuelto_por "
+        "version_resuelta, opcion_solicitada, solicitado_en, solicitado_por, "
+        "creado_en, resuelto_en, resuelto_por "
         "FROM conflictos_sincronizacion"
     )
     parametros = ()
@@ -716,19 +743,99 @@ def registrar_conflicto_sincronizacion(
     return _normalizar_fila_conflicto(fila)
 
 
-@app.post("/conflictos-sincronizacion/{conflicto_id}/resolver")
-def resolver_conflicto_sincronizacion(
+@app.post("/conflictos-sincronizacion/{conflicto_id}/resolver", status_code=202)
+def solicitar_resolucion_conflicto_sincronizacion(
     conflicto_id: int,
-    datos: ConflictoSincronizacionResolucion,
+    datos: ConflictoSincronizacionSolicitud,
     usuario=Depends(administrador),
 ):
-    raise HTTPException(
-        status_code=501,
-        detail=(
-            "La resolución aún no está habilitada: todavía no se aplican "
-            "versiones al registro sincronizado. No se ha cambiado ningún dato."
-        ),
-    )
+    try:
+        with conexion() as db:
+            conflicto = db.execute(
+                "SELECT tipo_registro, id_remoto, estado, "
+                "version_escritorio, version_app "
+                "FROM conflictos_sincronizacion "
+                "WHERE id = ?",
+                (conflicto_id,),
+            ).fetchone()
+            if conflicto is None:
+                raise HTTPException(
+                    status_code=404, detail="El conflicto ya no existe."
+                )
+            if conflicto["estado"] != "pendiente":
+                raise HTTPException(
+                    status_code=409,
+                    detail="El conflicto ya no está pendiente.",
+                )
+            conflicto = _normalizar_fila_conflicto(conflicto)
+            eliminacion_faena = conflicto["tipo_registro"] == "faena" and any(
+                conflicto[campo] == {"_eliminado": True}
+                for campo in ("version_escritorio", "version_app")
+            )
+            if (
+                conflicto["tipo_registro"] not in TIPOS_RESOLUBLES_DESDE_ESCRITORIO
+                or eliminacion_faena
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Este conflicto requiere revisión desde el programa "
+                        "de escritorio."
+                    ),
+                )
+            if (
+                conflicto["tipo_registro"] == "presupuesto"
+                and (
+                    "num_presupuesto" in conflicto["version_escritorio"]
+                    or "num_presupuesto" in conflicto["version_app"]
+                )
+                and conflicto["version_escritorio"].get("num_presupuesto")
+                != conflicto["version_app"].get("num_presupuesto")
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "El número de presupuesto cambia entre versiones y "
+                        "debe revisarse desde el programa de escritorio."
+                    ),
+                )
+            if (
+                datos.opcion == "app"
+                and conflicto["id_remoto"] is None
+                and conflicto["version_app"] != {"_eliminado": True}
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "No hay una versión remota de la app que el programa "
+                        "pueda validar; elige la versión del escritorio."
+                    ),
+                )
+            fila = db.execute(
+                "UPDATE conflictos_sincronizacion SET "
+                "opcion_solicitada = ?, solicitado_en = CURRENT_TIMESTAMP, "
+                "solicitado_por = ? WHERE id = ? AND estado = 'pendiente' "
+                "RETURNING id, tipo_registro, id_local, id_remoto, base_comun, "
+                "version_escritorio, version_app, estado, opcion_resuelta, "
+                "version_resuelta, opcion_solicitada, solicitado_en, "
+                "solicitado_por, creado_en, resuelto_en, resuelto_por",
+                (datos.opcion, usuario["usuario"], conflicto_id),
+            ).fetchone()
+            if fila is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="El conflicto cambió mientras se registraba la decisión.",
+                )
+    except (sqlite3.Error, psycopg.Error) as error:
+        logger.error("No se pudo registrar la solicitud de resolución.")
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "No se pudo registrar la decisión; no se ha aplicado ninguna "
+                "versión. Vuelve a intentarlo."
+            ),
+        ) from error
+    return _normalizar_fila_conflicto(fila)
 
 
 @app.get("/copias-seguridad")

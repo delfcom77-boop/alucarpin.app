@@ -28,7 +28,7 @@
       <button id="descargar-respaldo" type="button">Descargar copia de seguridad</button>
       <p id="mensaje-respaldo" class="mensaje" role="status" aria-live="polite"></p>
       <h3>Conflictos de sincronización</h3>
-      <p>Vista informativa de las versiones disponibles. La resolución aún no está habilitada y esta sección no modifica datos.</p>
+      <p>Elige qué versión conservar. Esta página solo registra la decisión; el programa la aplicará a los datos del PC y de la app la próxima vez que sincronice. El conflicto seguirá pendiente hasta que el programa confirme la aplicación. Puedes cambiar la decisión mientras siga pendiente.</p>
       <button id="recargar-conflictos" type="button">Actualizar conflictos</button>
       <div id="lista-conflictos" aria-live="polite">Cargando conflictos…</div>
       <p id="mensaje-conflictos" class="mensaje" role="status" aria-live="polite"></p>
@@ -42,6 +42,12 @@
     const mensajeUsuarios = document.querySelector('#mensaje-usuarios');
     const mensajeAyudante = document.querySelector('#mensaje-ayudante');
     const mensajeConflictos = document.querySelector('#mensaje-conflictos');
+    const tiposResolublesDesdeWeb = new Set([
+      'faena', 'presupuesto', 'gasto_faena', 'gasto_presupuesto',
+      'pago_faena', 'pago_ingreso', 'pago_gasto', 'pago_jornada',
+      'liquidacion', 'jornada_faena', 'trabajo_propio', 'cita_agenda',
+      'seguimiento_agenda',
+    ]);
     async function cargarConflictos() {
       const contenedor = document.querySelector('#lista-conflictos');
       contenedor.textContent = 'Cargando conflictos…';
@@ -82,6 +88,94 @@
           versiones.appendChild(bloque);
         }
         tarjeta.appendChild(versiones);
+        const eliminacionFaena = conflicto.tipo_registro === 'faena'
+          && [conflicto.version_escritorio, conflicto.version_app]
+            .some(version => version && version._eliminado === true);
+        const numeroPresupuestoCambia = conflicto.tipo_registro === 'presupuesto'
+          && conflicto.version_escritorio && conflicto.version_app
+          && ('num_presupuesto' in conflicto.version_escritorio
+            || 'num_presupuesto' in conflicto.version_app)
+          && conflicto.version_escritorio.num_presupuesto
+            !== conflicto.version_app.num_presupuesto;
+        if (!tiposResolublesDesdeWeb.has(conflicto.tipo_registro)
+          || eliminacionFaena || numeroPresupuestoCambia) {
+          const aviso = document.createElement('p');
+          aviso.textContent = numeroPresupuestoCambia
+            ? 'El número de presupuesto cambia entre versiones; requiere revisión desde el programa de escritorio.'
+            : 'Este tipo de conflicto requiere revisión desde el programa de escritorio.';
+          tarjeta.appendChild(aviso);
+        } else {
+          const decision = document.createElement('p');
+          if (conflicto.opcion_solicitada) {
+            const opcion = conflicto.opcion_solicitada === 'escritorio'
+              ? 'la versión del escritorio'
+              : 'la versión de la app';
+            const solicitante = conflicto.solicitado_por
+              ? ` por ${conflicto.solicitado_por}`
+              : '';
+            decision.textContent = `Decisión pendiente: conservar ${opcion}${solicitante}. El programa aún debe aplicarla al sincronizar.`;
+          } else {
+            decision.textContent = 'Todavía no hay una decisión solicitada.';
+          }
+          tarjeta.appendChild(decision);
+          const appNoValidable = conflicto.id_remoto == null
+            && !(conflicto.version_app
+              && conflicto.version_app._eliminado === true);
+          if (appNoValidable) {
+            const aviso = document.createElement('p');
+            aviso.textContent = 'No hay una versión remota de la app que el programa pueda validar; solo se puede solicitar la versión del escritorio.';
+            tarjeta.appendChild(aviso);
+          }
+          const acciones = document.createElement('div');
+          acciones.className = 'acciones-conflicto';
+          for (const [opcion, etiqueta] of [
+            ['escritorio', 'Conservar versión del escritorio'],
+            ['app', 'Conservar versión de la app'],
+          ]) {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'solicitar-resolucion';
+            boton.dataset.opcion = opcion;
+            boton.textContent = etiqueta;
+            boton.disabled = opcion === 'app' && appNoValidable;
+            boton.addEventListener('click', async () => {
+              if (!confirm(
+                `Solicitar conservar ${opcion === 'escritorio' ? 'la versión del escritorio' : 'la versión de la app'}? ` +
+                'El cambio no se aplicará hasta que el programa sincronice.'
+              )) return;
+              acciones.querySelectorAll('button').forEach(elemento => { elemento.disabled = true; });
+              mensajeConflictos.className = 'mensaje';
+              mensajeConflictos.textContent = 'Registrando decisión…';
+              let registrada = false;
+              try {
+                const respuesta = await apiFetch(
+                  `/conflictos-sincronizacion/${conflicto.id}/resolver`,
+                  {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ opcion }),
+                  }
+                );
+                const resultado = await respuesta.json().catch(() => ({}));
+                if (!respuesta.ok) {
+                  throw new Error(resultado.detail || 'No se pudo registrar la decisión.');
+                }
+                registrada = true;
+                await cargarConflictos();
+                mensajeConflictos.textContent = 'Decisión registrada. El programa la aplicará en su próxima sincronización.';
+                mensajeConflictos.className = 'mensaje exito';
+              } catch (error) {
+                mensajeConflictos.textContent = registrada
+                  ? 'La decisión se registró, pero no se pudo actualizar la lista. Pulsa «Actualizar conflictos» para comprobar el estado.'
+                  : error.message;
+                mensajeConflictos.className = 'mensaje error';
+                acciones.querySelectorAll('button').forEach(elemento => { elemento.disabled = false; });
+              }
+            });
+            acciones.appendChild(boton);
+          }
+          tarjeta.appendChild(acciones);
+        }
         contenedor.appendChild(tarjeta);
       }
     }

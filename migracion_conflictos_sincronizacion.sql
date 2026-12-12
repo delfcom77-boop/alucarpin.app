@@ -39,6 +39,16 @@ ALTER TABLE conflictos_sincronizacion
         )
     );
 
+ALTER TABLE conflictos_sincronizacion
+    ADD COLUMN IF NOT EXISTS opcion_solicitada TEXT
+    CHECK (opcion_solicitada IN ('escritorio', 'app'));
+
+ALTER TABLE conflictos_sincronizacion
+    ADD COLUMN IF NOT EXISTS solicitado_en TIMESTAMPTZ;
+
+ALTER TABLE conflictos_sincronizacion
+    ADD COLUMN IF NOT EXISTS solicitado_por TEXT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_conflictos_sinc_pendiente_registro
     ON conflictos_sincronizacion (tipo_registro, id_local)
     WHERE estado = 'pendiente';

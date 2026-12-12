@@ -58,6 +58,7 @@
     .versiones-conflicto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
     .versiones-conflicto pre { background: #f1f5f3; border-radius: 8px; padding: 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
     .conflicto-card { border: 1px solid #c8d2d5; border-radius: 8px; padding: 12px; margin-top: 12px; }
+    .acciones-conflicto { display: flex; flex-wrap: wrap; gap: 8px; }
     .selector-vista { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
     .selector-vista button { min-height: 40px; padding: 8px 14px; border: 2px solid transparent; background: #e5efed; color: #1d4d50; font-weight: 700; cursor: pointer; }
     .selector-vista button[aria-pressed="true"] { background: #293f4a; color: #fff; }
