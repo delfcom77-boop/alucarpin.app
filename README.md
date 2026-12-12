@@ -503,7 +503,6 @@ EmpresaPython/
 2. **Validaciones:** Añadir más controles de integridad de datos
 3. **Reportes:** Dashboard con gráficos en web
 4. **Móvil:** App nativa con React Native o Flutter
-5. **Backup automatico pendiente:** Elegir almacenamiento privado externo y programacion; actualmente existe descarga manual y comprobacion de restauracion aislada.
 
 ---
 

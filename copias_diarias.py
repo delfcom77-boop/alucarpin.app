@@ -207,11 +207,18 @@ def sincronizar_copia_cifrada(archivo):
             existente = b""
         if existente == datos:
             recortar_cifradas(carpeta)
-            print(f"Copia cifrada verificada en OneDrive: {destino.name}.")
+            print(
+                f"Copia cifrada validada en la carpeta local de OneDrive: "
+                f"{destino.name}. El cliente de OneDrive debe sincronizarla "
+                "en la nube."
+            )
             return
     cifrado = cifrar_datos(datos, clave)
     if descifrar_datos(cifrado, clave) != datos:
-        raise ErrorCopia("No se pudo verificar la copia cifrada; OneDrive no se ha actualizado.")
+        raise ErrorCopia(
+            "No se pudo verificar el cifrado; no se ha actualizado la copia "
+            "local de OneDrive."
+        )
     temporal = None
     try:
         with tempfile.NamedTemporaryFile(prefix=".copia-", suffix=".tmp", dir=carpeta, delete=False) as salida:
@@ -228,7 +235,10 @@ def sincronizar_copia_cifrada(archivo):
         if temporal and temporal.exists():
             temporal.unlink()
     recortar_cifradas(carpeta)
-    print(f"Copia cifrada verificada en OneDrive: {destino.name}.")
+    print(
+        f"Copia cifrada validada en la carpeta local de OneDrive: "
+        f"{destino.name}. El cliente de OneDrive debe sincronizarla en la nube."
+    )
 
 
 def onedrive_activado():

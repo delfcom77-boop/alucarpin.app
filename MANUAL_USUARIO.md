@@ -659,7 +659,9 @@ Para quitar la tarea, en **Programador de tareas de Windows → Biblioteca del P
 
 ### Copia cifrada en OneDrive
 
-Para mantener una segunda copia fuera de este PC, ejecuta **Configurar copia cifrada OneDrive.bat**. La herramienta guarda la frase de cifrado en el Administrador de credenciales de Windows y cifra la copia de la app disponible en `%OneDrive%\AlucarpinCopias`. La tarea diaria local añade allí los respaldos cifrados de la app y del escritorio, conservando hasta 30 de cada tipo. Los ZIP sin cifrar permanecen solo en `%USERPROFILE%\AlucarpinCopias`; comprueba el icono de OneDrive para confirmar que los archivos `.enc` terminaron de sincronizarse.
+Para mantener una segunda copia fuera de este PC, ejecuta **Configurar copia cifrada OneDrive.bat**. La herramienta guarda la frase de cifrado en el Administrador de credenciales de Windows y cifra la copia de la app disponible en `%OneDrive%\AlucarpinCopias`. La tarea diaria local añade allí los respaldos cifrados de la app y del escritorio, conservando hasta 30 de cada tipo. Los ZIP sin cifrar permanecen solo en `%USERPROFILE%\AlucarpinCopias`.
+
+El mensaje de la tarea confirma la validación en la **carpeta local**, no la subida. Para comprobar una fecha concreta, busca el nombre completo del `.zip.enc` en OneDrive web y comprueba que está en `AlucarpinCopias`. Que aparezca allí no prueba que se pueda restaurar: para comprobarlo, usa el procedimiento de recuperación que se indica a continuación.
 
 La frase debe tener al menos 16 caracteres. Anótala y guárdala en un lugar privado distinto de este PC: no se puede recuperar desde OneDrive ni desde el Administrador de credenciales si pierdes el equipo. No la envíes por chat. Sin la frase no se pueden descifrar las copias en la nube.
 

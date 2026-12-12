@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import MagicMock, Mock, patch
 import xml.etree.ElementTree as ET
 import zipfile
@@ -113,12 +114,16 @@ class CopiasDiariasTests(unittest.TestCase):
         local.write_bytes(zip_valido())
         nube = self.carpeta / "OneDrive"
         nube.mkdir()
+        salida = io.StringIO()
         with (patch.object(copia, "leer_clave_cifrado", return_value="frase de prueba suficientemente larga"),
-              patch.object(copia, "carpeta_onedrive", return_value=nube / "AlucarpinCopias")):
+              patch.object(copia, "carpeta_onedrive", return_value=nube / "AlucarpinCopias"),
+              redirect_stdout(salida)):
             copia.sincronizar_copia_cifrada(local)
         resultado = nube / "AlucarpinCopias" / f"{local.name}.enc"
         self.assertTrue(resultado.is_file())
         self.assertNotEqual(resultado.read_bytes(), local.read_bytes())
+        self.assertIn("carpeta local de OneDrive", salida.getvalue())
+        self.assertIn("debe sincronizarla en la nube", salida.getvalue())
         self.assertEqual(
             copia.descifrar_datos(resultado.read_bytes(), "frase de prueba suficientemente larga"),
             local.read_bytes(),
