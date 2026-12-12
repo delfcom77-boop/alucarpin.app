@@ -103,6 +103,33 @@ class InicializacionSqliteTests(unittest.TestCase):
         registros = api.listar_fichajes(ayudante_id, None, None, self.administrador)
         self.assertEqual([registro["id"] for registro in registros], [fichaje["id"]])
         self.assertTrue(registros[0]["pagado"])
+        self.assertEqual(
+            set(registros[0]),
+            {
+                "id", "ayudante_id", "fecha", "tipo_destino", "cliente", "obra",
+                "ubicacion", "poblacion", "num_presupuesto", "faena_id_vinculada",
+                "presupuesto_id", "trabajo_propio_id", "estado_revision", "pagado",
+            },
+        )
+
+    def test_listado_refleja_la_validacion_sin_marcar_la_jornada_como_pagada(self):
+        api = self.api
+        with api.conexion() as db:
+            ayudante_id = db.execute(
+                "INSERT INTO ayudantes (nombre) VALUES ('Prueba') RETURNING id"
+            ).fetchone()["id"]
+        dia = date(2026, 1, 2)
+        fichaje = api.crear_fichaje(
+            api.FichajeCreate(ayudante_id=ayudante_id, fecha=dia, tipo_destino="faena",
+                              cliente="Prueba", obra="Prueba"),
+            self.administrador,
+        )
+        pendiente, = api.listar_fichajes(ayudante_id, dia, dia, self.administrador)
+        self.assertEqual(pendiente["estado_revision"], "Pendiente de revisar")
+        api.validar_fichaje(fichaje["id"], api.ValidacionTrabajo(estado="Validado"), self.administrador)
+        validado, = api.listar_fichajes(ayudante_id, dia, dia, self.administrador)
+        self.assertEqual(validado["estado_revision"], "Validado")
+        self.assertFalse(validado["pagado"])
 
     def test_gastos_y_pagos_se_conservan_con_tablas_alternativas(self):
         api = self.api

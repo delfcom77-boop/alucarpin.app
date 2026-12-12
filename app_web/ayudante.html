@@ -142,6 +142,7 @@
     const tipoDestino = document.querySelector('#tipo-destino');
     const contador = document.querySelector('#contador');
     let fichajes = [];
+    let nombreAyudante = null;
     const cliente = document.querySelector('#cliente');
     const obra = document.querySelector('#obra');
     const guardar = formulario.querySelector('button[type="submit"]');
@@ -193,14 +194,17 @@
 
     async function cargar() {
       if (!ayudanteId) return;
-      const [ayudantes, respuesta] = await Promise.all([
-        apiFetch(`${api}/ayudantes`),
-        apiFetch(`${api}/ayudantes/${ayudanteId}/fichajes`)
+      const [respuesta, ayudantes] = await Promise.all([
+        apiFetch(`${api}/ayudantes/${ayudanteId}/fichajes`),
+        nombreAyudante === null ? apiFetch(`${api}/ayudantes`) : Promise.resolve(null)
       ]);
-      if (!ayudantes.ok || !respuesta.ok) throw new Error('No se pudieron cargar tus días trabajados.');
-      const listaAyudantes = await ayudantes.json();
-      const ayudante = listaAyudantes.find(item => String(item.id) === String(ayudanteId));
-      document.querySelector('#nombre').textContent = ayudante ? ayudante.nombre : 'Ayudante no encontrado';
+      if (!respuesta.ok || (ayudantes && !ayudantes.ok)) throw new Error('No se pudieron cargar tus días trabajados.');
+      if (ayudantes) {
+        const listaAyudantes = await ayudantes.json();
+        const ayudante = listaAyudantes.find(item => String(item.id) === String(ayudanteId));
+        nombreAyudante = ayudante ? ayudante.nombre : 'Ayudante no encontrado';
+        document.querySelector('#nombre').textContent = nombreAyudante;
+      }
       fichajes = await respuesta.json();
       actualizarClientes();
       pintar();

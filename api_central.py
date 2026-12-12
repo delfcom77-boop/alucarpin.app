@@ -2875,11 +2875,32 @@ def listar_fichajes(
         condiciones.append("fecha <= ?")
         parametros.append(hasta.isoformat())
     with conexion() as db:
+        columnas_respuesta = (
+            "id", "ayudante_id", "fecha", "tipo_destino", "cliente", "obra",
+            "ubicacion", "poblacion", "num_presupuesto", "faena_id_vinculada",
+            "presupuesto_id", "trabajo_propio_id", "estado_revision",
+        )
+        descripcion = db.execute(
+            "SELECT * FROM fichajes_ayudantes LIMIT 0"
+        ).description
+        columnas_disponibles = {
+            columna.name if hasattr(columna, "name") else columna[0]
+            for columna in descripcion
+        }
+        columnas = [
+            columna for columna in columnas_respuesta
+            if columna in columnas_disponibles
+        ]
         filas = db.execute(
-            f"SELECT * FROM fichajes_ayudantes WHERE {' AND '.join(condiciones)} ORDER BY fecha DESC, id DESC",
+            f"SELECT {', '.join(columnas)} FROM fichajes_ayudantes "
+            f"WHERE {' AND '.join(condiciones)} "
+            "ORDER BY fecha DESC, id DESC",
             parametros,
         ).fetchall()
         registros = [dict(fila) for fila in filas]
+        for registro in registros:
+            for columna in columnas_respuesta:
+                registro.setdefault(columna, None)
         por_fecha = {}
         for registro in registros:
             por_fecha.setdefault(registro["fecha"], []).append(registro)

@@ -511,6 +511,8 @@ GET    /ayudantes/{id}/jornadas-pago?desde=YYYY-MM-DD&hasta=YYYY-MM-DD
 PATCH  /fichajes/{id}/validacion
 ```
 
+`GET /ayudantes/{id}/fichajes` devuelve `estado_revision` de cada fichaje, independiente de `pagado`, para que Mi control conserve el estado de validacion al recargar.
+
 Al crear un fichaje como ayudante sin `obra_catalogo`, los datos se guardan manualmente con el tipo declarado y `estado_revision = 'Pendiente de revisar'`; los IDs de destino y `num_presupuesto` quedan vacios. No se generan faenas, presupuestos ni reparaciones nuevos. El administrador mantiene la creacion de destinos provisionales cuando registra sin referencia. El pago de la jornada se guarda en `pagos_jornadas` y no depende de la validacion contable.
 
 El pago corresponde a una fecha y ayudante, incluidos fines de semana. El endpoint de jornadas devuelve una fila por fecha con `id` representativo, `fecha`, `obra`, `fichajes_ids`, `pago`, `revision` y `pagos_existentes`. Consultar o modificar el pago desde cualquier fichaje de esa fecha resuelve el mismo pago. Se conserva el identificador y la fecha del pago existente.
