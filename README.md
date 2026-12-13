@@ -143,6 +143,7 @@ id | {faena|presupuesto}_id | fecha | importe_iva | importe_b | observaciones | 
 ```python
 # EmpresaPython/sincronizacion_app.py
 sincronizar_datos_app()
+├── Aplica las decisiones de conflictos solicitadas desde la web
 └── Descarga de Supabase:
     ├── Ayudantes (merge por ID)
     ├── Fichajes (merge por natural keys)
@@ -152,7 +153,7 @@ sincronizar_datos_app()
     └── Retorna: {"ayudantes": 2, "fichajes": 6, ...}
 ```
 
-**Botón en UI:** "Actualizar fichajes de la app"
+**Botón en UI:** "ACTUALIZAR DATOS DE LA APP"
 
 ### Flujo 2: Procesamiento Local
 
@@ -179,17 +180,32 @@ sincronizar_datos_locales()
 
 **Botón en UI:** "ENVIAR DATOS LOCALES A LA APP"
 
-### Preparación de conflictos de sincronización (incompleta)
+### Conflictos de sincronización
 
-La vista de historial está preparada. El código de escritorio compara faenas,
-presupuestos, gastos históricos, pagos y liquidaciones antes del envío. En la
-descarga también comprueba esas entidades, además de ayudantes, fichajes,
-jornadas, trabajos propios y agenda; detiene la operación y registra las
-versiones cuando detecta cambios locales, concurrentes o eliminaciones. Estas
-protecciones locales todavía no se han desplegado. La interfaz solo muestra
-las versiones y la API rechaza resolver un conflicto mientras no pueda aplicar
-la elección al registro de negocio. No consideres esta función una protección
-completa contra sobrescrituras.
+El escritorio compara faenas, presupuestos, gastos históricos, pagos y
+liquidaciones antes del envío. En la descarga también comprueba esas entidades,
+además de ayudantes, fichajes, jornadas, trabajos propios y agenda; detiene la
+operación y registra las versiones cuando detecta diferencias que requieren
+revisión.
+
+En **Configuración → Conflictos de sincronización**, el administrador puede
+solicitar conservar la versión del escritorio o de la app. La web solo guarda
+la decisión: no modifica los datos de negocio ni cierra el conflicto. Se puede
+cambiar la elección mientras siga pendiente.
+
+Al recibir datos en el PC, tanto con **ACTUALIZAR DATOS DE LA APP** como al
+iniciar el programa, se aplican primero las decisiones solicitadas. El
+escritorio vuelve a comprobar ambas versiones, aplica la elegida y marca el
+conflicto como resuelto. Elegir la versión del escritorio puede actualizar ese
+registro en la app durante esta recepción; no equivale a un envío general de
+todos los cambios locales. Si los datos han cambiado desde el aviso, se bloquea
+la aplicación y el conflicto sigue pendiente.
+
+Los conflictos de fichajes y ayudantes, las eliminaciones de faenas y los
+cambios de número de presupuesto requieren revisión manual y no se resuelven
+con estos botones. Tampoco se puede elegir una versión de la app sin su
+identificador remoto, salvo una eliminación admitida. No hay combinación
+editada de versiones ni resolución automática de todas las tablas.
 
 El esquema admite los tipos de conflicto de las entidades protegidas. En una
 base SQLite ya existente, el inicio de la API amplía la restricción conservando
@@ -202,9 +218,12 @@ el esquema requiere aplicar manualmente
 cuando se autorice; no se ejecuta automáticamente. El programa de escritorio
 comprueba su existencia antes de enviar y se detiene sin cambios si falta.
 Aplicarla en una transaccion con `search_path` en `public` y comprobar los
-indices y RLS antes de confirmar. Solo instala el historial: no envia datos,
-no resuelve conflictos ni publica las rutas de la API. RLS impide el acceso
-directo de clientes sin permisos; el escritorio utiliza su conexion autorizada.
+indices y RLS antes de confirmar. La migración incluye las columnas de decisión
+solicitada y debe estar aplicada antes de desplegar esta versión de la API y
+del escritorio. Solo prepara el historial y la cola: por sí misma no envía
+datos, no resuelve conflictos ni publica las rutas de la API. RLS impide el
+acceso directo de clientes sin permisos; el escritorio utiliza su conexión
+autorizada.
 
 ---
 

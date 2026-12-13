@@ -114,7 +114,7 @@ se consultan con Hechas o Todas. No se crean ingresos, gastos ni dias trabajados
 En el ordenador se guardan primero en SQLite, incluso sin conexion. Al abrir
 Tareas y despues de guardar se intenta enviar y recibir solo tareas. **Sincronizar
 con la app** reintenta; el mensaje confirma si estan sincronizadas o pendientes.
-La recepcion general solo recibe; el envio general tambien envia las tareas.
+La recepcion general solo descarga las tareas; el envio general tambien las envia.
 En la app pulsa **Actualizar listado** para ver cambios del ordenador. La app
 necesita conexion para consultar o guardar; no simula un guardado sin red.
 
@@ -575,7 +575,10 @@ no son una resolucion automatica de conflictos de todas las tablas.
 
 El boton **ACTUALIZAR DATOS DE LA APP** descarga datos desde Supabase al programa.
 
-Tambien se realiza una recepcion automatica al iniciar el programa. La recepcion automatica no envia datos locales.
+Tambien se realiza una recepcion automatica al iniciar el programa. No hace un
+envio general de datos locales. Antes de descargar, si hay decisiones de
+conflictos solicitadas desde la web, el PC las comprueba y aplica; conservar la
+version del escritorio puede actualizar ese registro en la app.
 
 El resultado esperado puede mostrar:
 
@@ -592,6 +595,37 @@ Despues de recibir datos, abre **CENTRO DE CONTROL** para revisar las tablas.
 El boton **ENVIAR DATOS LOCALES A LA APP** sube a Supabase los cambios hechos en el programa de escritorio.
 
 Usalo solamente cuando quieras publicar cambios locales en la web. Este envio es manual para evitar sobrescrituras accidentales.
+
+### Elegir que version conservar en un conflicto
+
+1. En la web, entra como administrador y abre **Menu → Configuracion →
+   Conflictos de sincronizacion**. Compara **Ultima version comun**,
+   **Escritorio** y **App**.
+2. Pulsa **Conservar version del escritorio** o **Conservar version de la app**
+   y confirma solo si reconoces los datos. Cancelar no registra la eleccion.
+3. **Decision registrada** significa que el PC aun debe aplicarla: los datos
+   no cambian y el conflicto sigue pendiente. Puedes cambiar la decision antes
+   de que se aplique.
+4. En el PC actualizado y con conexion, pulsa **ACTUALIZAR DATOS DE LA APP**.
+   La recepcion automatica al iniciar el programa tambien procesa estas
+   decisiones. El PC comprueba que ambas versiones sigan siendo las revisadas,
+   aplica la elegida y cierra el conflicto.
+5. En la web, pulsa **Actualizar conflictos**. Si se ha aplicado correctamente,
+   ese conflicto ya no aparece entre los pendientes; su resolucion se conserva
+   en el historial.
+
+Si los datos cambiaron despues de registrar el conflicto, la sincronizacion
+se bloquea y lo mantiene pendiente para no sobrescribir esos cambios. Revisa
+el aviso del PC y los datos actuales; no consideres resuelto un caso solo
+porque la web muestre una decision registrada. **Actualizar conflictos**
+recarga la lista, pero no aplica decisiones ni renueva las versiones guardadas.
+
+Fichajes, ayudantes, eliminaciones de faenas y cambios de numero de presupuesto
+requieren revision manual: sus botones de eleccion no estan disponibles. Sin
+un identificador remoto valido tampoco se puede elegir la version de la app,
+salvo una eliminacion admitida. La eleccion conserva una version completa,
+no mezcla campos. El escritorio mantiene su acceso **REVISAR CONFLICTOS** para
+los tipos de resolucion que admite.
 
 ### Centro de control
 
